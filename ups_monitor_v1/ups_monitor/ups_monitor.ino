@@ -2,11 +2,11 @@
   ESP32 UPS Monitor + Web Dashboard (Command Center UI)
   ---------------------------------
   - Reads UPS over UART2 (Q1/QS/F protocol, 2400 baud)
-  - Serves a responsive dashboard (no external libs / no internet needed)
-  - Live KPIs, rings, 1-hour history charts, event log, raw frames, CSV export
-  - Beeper control (Q toggle), self-test (T / CT), read-only raw console
+  - Serves a responsive dashboard (no external UI libraries)
+  - Live KPIs, Firebase monthly history, event log, raw frames, CSV export
+  - Persistent beeper ON/OFF, momentary Q toggle, self-test (T / CT), raw console
 
-  Libraries: only the ESP32 Arduino core (WiFi, WebServer, ESPmDNS).
+  Libraries: ESP32 Arduino core (WiFi, WebServer, ESPmDNS, HTTPClient).
   UI lives in index_html.h (same folder).
   Open:  http://ups-monitor.local   or the IP printed in Serial Monitor.
 */
@@ -15,6 +15,9 @@
 #include <WebServer.h>
 #include <ESPmDNS.h>
 #include <HardwareSerial.h>
+#include <HTTPClient.h>
+#include <WiFiClientSecure.h>
+#include <Preferences.h>
 #include <time.h>
 #include "index_html.h"
 
@@ -32,6 +35,42 @@ const char* WEB_PASS  = "";
 #define UPS_BAUD   2400
 
 const long GMT_OFFSET_SEC = 6 * 3600;   // Bangladesh UTC+6
+// Public RTDB rules must allow read/write under /upsHistory/{year}/{month}.
+const char* FIREBASE_DB_URL = "https://aquasync-esp32-default-rtdb.asia-southeast1.firebasedatabase.app";
+
+static const char FIREBASE_ROOT_CA[] PROGMEM = R"PEM(
+-----BEGIN CERTIFICATE-----
+MIIFVzCCAz+gAwIBAgINAgPlk28xsBNJiGuiFzANBgkqhkiG9w0BAQwFADBHMQsw
+CQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2VzIExMQzEU
+MBIGA1UEAxMLR1RTIFJvb3QgUjEwHhcNMTYwNjIyMDAwMDAwWhcNMzYwNjIyMDAw
+MDAwWjBHMQswCQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZp
+Y2VzIExMQzEUMBIGA1UEAxMLR1RTIFJvb3QgUjEwggIiMA0GCSqGSIb3DQEBAQUA
+A4ICDwAwggIKAoICAQC2EQKLHuOhd5s73L+UPreVp0A8of2C+X0yBoJx9vaMf/vo
+27xqLpeXo4xL+Sv2sfnOhB2x+cWX3u+58qPpvBKJXqeqUqv4IyfLpLGcY9vXmX7w
+Cl7raKb0xlpHDU0QM+NOsROjyBhsS+z8CZDfnWQpJSMHobTSPS5g4M/SCYe7zUjw
+TcLCeoiKu7rPWRnWr4+wB7CeMfGCwcDfLqZtbBkOtdh+JhpFAz2weaSUKK0Pfybl
+qAj+lug8aJRT7oM6iCsVlgmy4HqMLnXWnOunVmSPlk9orj2XwoSPwLxAwAtcvfaH
+szVsrBhQf4TgTM2S0yDpM7xSma8ytSmzJSq0SPly4cpk9+aCEI3oncKKiPo4Zor8
+Y/kB+Xj9e1x3+naH+uzfsQ55lVe0vSbv1gHR6xYKu44LtcXFilWr06zqkUspzBmk
+MiVOKvFlRNACzqrOSbTqn3yDsEB750Orp2yjj32JgfpMpf/VjsPOS+C12LOORc92
+wO1AK/1TD7Cn1TsNsYqiA94xrcx36m97PtbfkSIS5r762DL8EGMUUXLeXdYWk70p
+aDPvOmbsB4om3xPXV2V4J95eSRQAogB/mqghtqmxlbCluQ0WEdrHbEg8QOB+DVrN
+VjzRlwW5y0vtOUucxD/SVRNuJLDWcfr0wbrM7Rv1/oFB2ACYPTrIrnqYNxgFlQID
+AQABo0IwQDAOBgNVHQ8BAf8EBAMCAYYwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4E
+FgQU5K8rJnEaK0gnhS9SZizv8IkTcT4wDQYJKoZIhvcNAQEMBQADggIBAJ+qQibb
+C5u+/x6Wki4+omVKapi6Ist9wTrYggoGxval3sBOh2Z5ofmmWJyq+bXmYOfg6LEe
+QkEzCzc9zolwFcq1JKjPa7XSQCGYzyI0zzvFIoTgxQ6KfF2I5DUkzps+GlQebtuy
+h6f88/qBVRRiClmpIgUxPoLW7ttXNLwzldMXG+gnoot7TiYaelpkttGsN/H9oPM4
+7HLwEXWdyzRSjeZ2axfG34arJ45JK3VmgRAhpuo+9K4l/3wV3s6MJT/KYnAK9y8J
+ZgfIPxz88NtFMN9iiMG1D53Dn0reWVlHxYciNuaCp+0KueIHoI17eko8cdLiA6Ef
+MgfdG+RCzgwARWGAtQsgWSl4vflVy2PFPEz0tv/bal8xa5meLMFrUKTX5hgUvYU/
+Z6tGn6D/Qqc6f1zLXbBwHSs09dR2CQzreExZBfMzQsNhFRAbd03OIozUhfJFfbdT
+6u9AWpQKXCBfTkBdYiJ23//OYb2MI3jSNwLgjt7RETeJ9r/tSQdirpLsQBqvFAnZ
+0E6yove+7u7Y/9waLd64NnHi/Hm3lCXRSHNboTXns5lndcEZOitHTtNCjv0xyBZm
+2tIMPNuzjsmhDYAPexZ3FL//2wmUspO8IFgV6dtxQ/PeEMMA3KgqlbbC1j+Qa3bb
+bP6MvPJwNQzcmRk13NfIRmPVNnGuV/u3gm3c
+-----END CERTIFICATE-----
+)PEM";
 
 // Battery % is only an ESTIMATE from voltage (12V lead-acid)
 const float BAT_EMPTY_V = 10.5;
@@ -48,6 +87,13 @@ const uint32_t HIST_STEP_S      = 5;    // history sample every 5 s
 
 HardwareSerial upsSerial(2);
 WebServer server(80);
+Preferences upsPreferences;
+
+enum BeeperMode : uint8_t { BEEPER_MOMENTARY = 0, BEEPER_FIXED_ON = 1, BEEPER_FIXED_OFF = 2 };
+BeeperMode beeperMode = BEEPER_MOMENTARY;
+bool upsPreferencesReady = false;
+uint32_t lastBeeperEnforceMs = 0;
+bool beeperEnforceAttempted = false;
 
 struct UPSData {
   float inV, fltV, outV;
@@ -251,6 +297,78 @@ void pushHist() {
   histTotal++;
 }
 
+void saveFirebaseHistory() {
+  if (WiFi.status() != WL_CONNECTED) return;
+
+  uint32_t epoch = nowEpoch();
+  if (!epoch) return;
+  time_t sampleTime = epoch;
+  struct tm localTime;
+  if (!localtime_r(&sampleTime, &localTime)) return;
+
+  char path[160];
+  snprintf(path, sizeof(path), "%s/upsHistory/%04d/%02d/%lu.json",
+           FIREBASE_DB_URL, localTime.tm_year + 1900, localTime.tm_mon + 1, (unsigned long)epoch);
+
+  String body;
+  body.reserve(lastQS.length() + lastF.length() + 32);
+  body = "{\"rawQS\":\"" + jsonEsc(lastQS) + "\",\"rawF\":\"" + jsonEsc(lastF) + "\"}";
+
+  WiFiClientSecure client;
+  client.setCACert(FIREBASE_ROOT_CA);
+  HTTPClient request;
+  if (!request.begin(client, path)) {
+    Serial.println("Firebase history: request initialization failed");
+    return;
+  }
+  request.setConnectTimeout(2000);
+  request.setTimeout(2000);
+  request.addHeader("Content-Type", "application/json");
+  int code = request.PUT(body);
+  if (code < 200 || code >= 300) {
+    Serial.printf("Firebase history write failed: HTTP %d\n", code);
+  }
+  request.end();
+}
+
+bool readUPSState(UPSData& data) {
+  String response;
+  if (!upsQuery("QS", response, 700, false)) return false;
+  lastQS = response;
+  return parseQS(response, data);
+}
+
+void acceptUPSState(const UPSData& data) {
+  detectEvents(data);
+  ups = data;
+  lastOkMs = millis();
+  consecFail = 0;
+  online = true;
+  hasData = true;
+}
+
+const char* beeperModeName() {
+  if (beeperMode == BEEPER_FIXED_ON) return "on";
+  if (beeperMode == BEEPER_FIXED_OFF) return "off";
+  return "momentary";
+}
+
+void enforceBeeperMode() {
+  if (beeperMode == BEEPER_MOMENTARY) return;
+  bool target = beeperMode == BEEPER_FIXED_ON;
+  if (ups.beeper == target) return;
+  if (beeperEnforceAttempted && millis() - lastBeeperEnforceMs < 5000UL) return;
+  lastBeeperEnforceMs = millis();
+  beeperEnforceAttempted = true;
+
+  String response;
+  upsQuery("Q", response, 400, true);
+  delay(300);
+  UPSData current = {};
+  if (readUPSState(current)) acceptUPSState(current);
+  else Serial.println("Could not verify persistent beeper mode; will retry");
+}
+
 void pollUPS() {
   String r;
   UPSData tmp = {};
@@ -267,6 +385,7 @@ void pollUPS() {
     if (!online) addEvent(0, hasData ? "UPS communication restored" : "Connected to UPS");
     online = true;
     hasData = true;
+    enforceBeeperMode();
 
     mmUpd(stats.in, ups.inV);  mmUpd(stats.out, ups.outV);
     mmUpd(stats.load, ups.load); mmUpd(stats.freq, ups.freq); mmUpd(stats.bat, ups.bat);
@@ -274,6 +393,7 @@ void pollUPS() {
     if (millis() - lastHistMs >= HIST_STEP_S * 1000UL || histTotal == 0) {
       lastHistMs = millis();
       pushHist();
+      saveFirebaseHistory();
     }
 
     Serial.printf("In: %.1fV | Out: %.1fV | Load: %d%% | Freq: %.1fHz | Bat: %.2fV | %s | Beep: %s\n",
@@ -302,19 +422,62 @@ void pollUPS() {
 }
 
 String setBeeper(bool target, bool& ok) {
-  String r;
-  UPSData t = {};
-  if (!(upsQuery("QS", r, 700, false) && parseQS(r, t))) { ok = false; return "Could not read UPS state"; }
-  if (t.beeper == target) { ok = true; return target ? "Beeper is already ON" : "Beeper is already OFF"; }
-  upsQuery("Q", r, 400, true);
+  UPSData current = {};
+  if (!readUPSState(current)) { ok = false; return "Could not read UPS state"; }
+  acceptUPSState(current);
+  if (current.beeper == target) { ok = true; return target ? "Beeper is already ON" : "Beeper is already OFF"; }
+
+  String response;
+  upsQuery("Q", response, 400, true);
   delay(300);
-  if (upsQuery("QS", r, 700, false) && parseQS(r, t)) {
-    ups = t;
-    ok = (t.beeper == target);
+  if (readUPSState(current)) {
+    acceptUPSState(current);
+    ok = current.beeper == target;
     return ok ? (target ? "Beeper turned ON" : "Beeper turned OFF") : "Command sent, but beeper state did not change";
   }
+  ok = false;
+  return "Toggle sent, but the new beeper state could not be confirmed";
+}
+
+bool persistBeeperMode(BeeperMode mode) {
+  if (!upsPreferencesReady || upsPreferences.putUChar("beepMode", (uint8_t)mode) == 0) return false;
+  beeperMode = mode;
+  beeperEnforceAttempted = false;
+  return true;
+}
+
+String setPersistentBeeper(BeeperMode mode, bool& ok) {
+  if (!persistBeeperMode(mode)) {
+    ok = false;
+    return "Could not save persistent beeper mode";
+  }
+  bool applied = false;
+  String result = setBeeper(mode == BEEPER_FIXED_ON, applied);
   ok = true;
-  return "Command sent";
+  String modeText = mode == BEEPER_FIXED_ON ? "Fixed ON" : "Fixed OFF";
+  return applied
+    ? modeText + " mode saved and applied; it will be restored after restart"
+    : modeText + " mode saved; waiting for UPS response (" + result + ")";
+}
+
+String toggleBeeper(bool& ok) {
+  if (beeperMode != BEEPER_MOMENTARY && !persistBeeperMode(BEEPER_MOMENTARY)) {
+    ok = false;
+    return "Could not clear persistent beeper mode; toggle cancelled";
+  }
+
+  UPSData current = {};
+  if (!readUPSState(current)) { ok = false; return "Could not read UPS state"; }
+  acceptUPSState(current);
+  bool target = !current.beeper;
+
+  String response;
+  upsQuery("Q", response, 400, true);
+  delay(300);
+  if (!readUPSState(current)) { ok = false; return "Toggle sent, but the new beeper state could not be confirmed"; }
+  acceptUPSState(current);
+  ok = current.beeper == target;
+  return ok ? (target ? "Toggled beeper ON" : "Toggled beeper OFF") : "Toggle command sent, but beeper state did not change";
 }
 
 // ---------------------------------------------------------- web handlers
@@ -343,6 +506,7 @@ void handleStatus() {
   s += ",\"host\":\"" + String(HOSTNAME) + "\"";
   s += ",\"status\":\""; s += statusText(); s += "\"";
   s += ",\"lvl\":" + String(statusLevel());
+  s += ",\"beeperMode\":\""; s += beeperModeName(); s += "\"";
   if (hasData) {
     s += ",\"inV\":" + jf(ups.inV, 1) + ",\"fltV\":" + jf(ups.fltV, 1) + ",\"outV\":" + jf(ups.outV, 1);
     s += ",\"load\":" + String(ups.load) + ",\"freq\":" + jf(ups.freq, 1) + ",\"bat\":" + jf(ups.bat, 2);
@@ -444,9 +608,9 @@ void handleCmd() {
   String r;
   bool ok = true;
 
-  if (c == "beep_on")        { String m = setBeeper(true, ok);  reply(ok, m); }
-  else if (c == "beep_off")  { String m = setBeeper(false, ok); reply(ok, m); }
-  else if (c == "toggle")    { upsQuery("Q", r, 400, true); reply(true, "Toggle command (Q) sent"); }
+  if (c == "beep_on")        { String m = setPersistentBeeper(BEEPER_FIXED_ON, ok); reply(ok, m); }
+  else if (c == "beep_off")  { String m = setPersistentBeeper(BEEPER_FIXED_OFF, ok); reply(ok, m); }
+  else if (c == "toggle")    { String m = toggleBeeper(ok); reply(ok, m); }
   else if (c == "test")      { upsQuery("T", r, 400, true); reply(true, "Self-test command (T) sent"); }
   else if (c == "cancel_test") { upsQuery("CT", r, 400, true); reply(true, "Cancel-test command (CT) sent"); }
   else if (c == "reset_stats") { stats = Stats(); reply(true, "Min/max reset"); }
@@ -471,11 +635,11 @@ void handleSerialCommands() {
   String cmd = Serial.readStringUntil('\n');
   cmd.trim(); cmd.toLowerCase();
   bool ok; String r;
-  if (cmd == "off" || cmd == "0")      Serial.println(">>> " + setBeeper(false, ok));
-  else if (cmd == "on" || cmd == "1")  Serial.println(">>> " + setBeeper(true, ok));
-  else if (cmd == "toggle")            { upsQuery("Q", r, 400, true); Serial.println(">>> Q sent"); }
+  if (cmd == "off" || cmd == "0")      Serial.println(">>> " + setPersistentBeeper(BEEPER_FIXED_OFF, ok));
+  else if (cmd == "on" || cmd == "1")  Serial.println(">>> " + setPersistentBeeper(BEEPER_FIXED_ON, ok));
+  else if (cmd == "toggle")            Serial.println(">>> " + toggleBeeper(ok));
   else if (cmd == "test")              { upsQuery("T", r, 400, true); Serial.println(">>> T sent"); }
-  else if (cmd.length())               Serial.println("Commands: off, on, toggle, test");
+  else if (cmd.length())               Serial.println("Commands: on/off (fixed), toggle (momentary), test");
 }
 
 // ---------------------------------------------------------- WiFi
@@ -501,13 +665,25 @@ void onWiFiUp() {
 // ---------------------------------------------------------- setup / loop
 void setup() {
   Serial.begin(115200);
+  upsPreferencesReady = upsPreferences.begin("upsMonitor", false);
+  if (upsPreferencesReady) {
+    uint8_t savedMode = upsPreferences.getUChar("beepMode", BEEPER_MOMENTARY);
+    if (savedMode <= BEEPER_FIXED_OFF) beeperMode = (BeeperMode)savedMode;
+    else {
+      Serial.println("Invalid saved beeper mode; using momentary mode");
+      if (upsPreferences.putUChar("beepMode", BEEPER_MOMENTARY) == 0)
+        Serial.println("Could not reset saved beeper mode");
+    }
+  } else {
+    Serial.println("Could not open beeper settings; fixed modes unavailable");
+  }
   upsSerial.begin(UPS_BAUD, SERIAL_8N1, UPS_RX_PIN, UPS_TX_PIN);
   delay(500);
   while (upsSerial.available()) upsSerial.read();
 
   Serial.println("\n==========================================");
   Serial.println("  ESP32 UPS Monitor + Web Dashboard");
-  Serial.println("  Serial cmds: on, off, toggle, test");
+  Serial.println("  Serial cmds: on/off (fixed), toggle (momentary), test");
   Serial.println("==========================================");
 
   connectWiFi(true);

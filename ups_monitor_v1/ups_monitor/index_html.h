@@ -76,7 +76,7 @@ canvas.sp{width:100%;height:34px;display:block;margin-top:8px}
 .ch{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-weight:600}.lg{font:12px var(--mono);color:var(--mu);font-weight:400}.lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 5px 0 12px;vertical-align:-1px}.lg b{color:var(--tx)}
 canvas.cv{width:100%;height:260px;display:block;touch-action:pan-y;cursor:crosshair}.big canvas.cv{height:380px}
 .btn{display:inline-flex;align-items:center;gap:8px;background:var(--pn2);color:var(--tx);border:1px solid var(--bd);border-radius:11px;padding:9px 15px;font:inherit;cursor:pointer;transition:.18s;position:relative}
-.btn:hover{border-color:var(--ac);color:var(--ac)}.btn:active{transform:scale(.96)}.btn.pri{background:var(--ac);border-color:var(--ac);color:#041018;font-weight:600}.btn.pri:hover{color:#041018;filter:brightness(1.1)}.btn.dng{border-color:var(--er);color:var(--er)}
+.btn:hover{border-color:var(--ac);color:var(--ac)}.btn:active{transform:scale(.96)}.btn.pri{background:var(--ac);border-color:var(--ac);color:#041018;font-weight:600}.btn.pri:hover{color:#041018;filter:brightness(1.1)}.btn.dng{border-color:var(--er);color:var(--er)}.btn.sel{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac);color:var(--ac)}
 .btn.busy{pointer-events:none;color:transparent!important}.btn.busy::after{content:"";position:absolute;width:16px;height:16px;left:50%;top:50%;margin:-8px;border:2px solid var(--ac);border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
 .ctl{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .bits{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
@@ -85,7 +85,7 @@ canvas.cv{width:100%;height:260px;display:block;touch-action:pan-y;cursor:crossh
 table{width:100%;border-collapse:collapse;font:13px var(--mono)}th,td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--bd)}th:first-child,td:first-child{text-align:left}th{color:var(--mu);font-weight:500;font-size:11px;text-transform:uppercase}tr:last-child td{border:0}
 dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:10px 0 0;font:13px var(--mono)}dt{color:var(--mu)}dd{margin:0;text-align:right;font-weight:600;word-break:break-all}
 pre{background:#04070d;color:#9ff3c3;border:1px solid var(--bd);border-radius:12px;padding:12px;margin:8px 0 0;overflow:auto;font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:break-all}pre.t{height:230px}pre.fr{color:#9fd0ff}
-input[type=text]{flex:1;min-width:120px;background:var(--pn2);border:1px solid var(--bd);color:var(--tx);border-radius:11px;padding:9px 12px;font:13px var(--mono)}input:focus{outline:0;border-color:var(--ac)}
+input[type=text]{flex:1;min-width:120px;background:var(--pn2);border:1px solid var(--bd);color:var(--tx);border-radius:11px;padding:9px 12px;font:13px var(--mono)}input[type=month]{background:var(--pn2);border:1px solid var(--bd);color:var(--tx);border-radius:8px;padding:5px;font:12px var(--mono)}input:focus{outline:0;border-color:var(--ac)}
 .evs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}.evs .card{text-align:center;padding:12px}.evs b{font:700 28px var(--mono)}
 .tl{position:relative;padding-left:22px;max-height:560px;overflow:auto}.tl::before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:2px;background:var(--bd)}
 .ev{position:relative;display:flex;gap:10px;align-items:flex-start;padding:9px 0}.ev::before{content:"";position:absolute;left:-19px;top:14px;width:10px;height:10px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c)}
@@ -173,7 +173,13 @@ input[type=text]{flex:1;min-width:120px;background:var(--pn2);border:1px solid v
 </section>
 
 <section class="page" id="p-an" hidden>
- <div class="tb"><div class="seg" id="rng"><button data-r="60">5m</button><button data-r="180">15m</button><button data-r="360">30m</button><button class="on" data-r="720">1h</button></div><button class="btn" onclick="csv()"><svg class="ic"><use href="#i-down"/></svg>Export CSV</button></div>
+ <div class="tb"><div class="tr">
+  <div class="seg" id="dataMode"><button class="on" data-mode="live">Live</button><button data-mode="history">History</button></div>
+  <div class="seg" id="rng"><button data-r="60">5m</button><button data-r="180">15m</button><button data-r="360">30m</button><button class="on" data-r="720">1h</button></div>
+  <label class="pill">Month <input type="month" id="historyMonth"></label>
+  <button class="btn" id="thisMonth">This month</button><button class="btn" id="lastMonth">Last month</button>
+  <span class="sub" id="historyStatus" role="status" aria-live="polite"></span>
+ </div><button class="btn" onclick="csv()"><svg class="ic"><use href="#i-down"/></svg>Export CSV</button></div>
  <div class="card big" style="margin-bottom:14px"><div class="ch"><span>Voltage</span><span class="lg"><i style="background:var(--c1)"></i>Input <b id="lvIn"></b><i style="background:var(--c3)"></i>Output <b id="lvOut"></b><i style="background:var(--wn)"></i>Rated</span></div><canvas class="cv" id="cV"></canvas></div>
  <div class="g2">
   <div class="card"><div class="ch"><span>Load</span><span class="lg"><b id="lvLoad"></b></span></div><canvas class="cv" id="cL"></canvas></div>
@@ -182,7 +188,7 @@ input[type=text]{flex:1;min-width:120px;background:var(--pn2);border:1px solid v
   <div class="card"><div class="ch"><span>Multi-metric overview</span><span class="lg">each line scaled to its own range</span></div><canvas class="cv" id="cM"></canvas>
    <div class="lg" style="margin-top:6px"><i style="background:var(--c1)"></i>In<i style="background:var(--c3)"></i>Out<i style="background:var(--c4)"></i>Load<i style="background:var(--c5)"></i>Batt<i style="background:var(--c2)"></i>Hz</div></div>
  </div>
- <div class="card"><div class="lbl">Since boot &middot; min / max</div><table><thead><tr><th></th><th>Min</th><th>Now</th><th>Max</th></tr></thead><tbody id="stats"></tbody></table></div>
+ <div class="card"><div class="lbl" id="statsTitle">Since boot &middot; min / max</div><table><thead><tr><th></th><th>Min</th><th id="statsNow">Now</th><th>Max</th></tr></thead><tbody id="stats"></tbody></table></div>
 </section>
 
 <section class="page" id="p-bt" hidden>
@@ -222,8 +228,10 @@ input[type=text]{flex:1;min-width:120px;background:var(--pn2);border:1px solid v
 
 <section class="page" id="p-ct" hidden>
  <div class="g2">
-  <div class="card"><div class="lbl"><svg class="ic"><use href="#i-vol"/></svg>Beeper</div><div class="sub">Sends the Q toggle only when the state differs.</div>
-   <div class="ctl"><button class="btn pri" data-c="beep_on"><svg class="ic"><use href="#i-vol"/></svg>Beeper ON</button><button class="btn" data-c="beep_off"><svg class="ic"><use href="#i-mute"/></svg>Beeper OFF</button><button class="btn" data-c="toggle"><svg class="ic"><use href="#i-refresh"/></svg>Toggle (Q)</button></div></div>
+  <div class="card"><div class="lbl"><svg class="ic"><use href="#i-vol"/></svg>Beeper</div>
+   <div class="sub" id="beeperActual">UPS state: waiting for telemetry</div><div class="sub" id="beeperPolicy">Mode: momentary</div>
+   <div class="sub">Fixed ON/OFF is saved across ESP32 restarts and re-applied if the UPS changes state. Toggle once clears the fixed mode.</div>
+   <div class="ctl"><button class="btn" id="beepOn" data-c="beep_on" aria-pressed="false"><svg class="ic"><use href="#i-vol"/></svg>Fixed ON</button><button class="btn" id="beepOff" data-c="beep_off" aria-pressed="false"><svg class="ic"><use href="#i-mute"/></svg>Fixed OFF</button><button class="btn" id="beepToggle" data-c="toggle" aria-pressed="false"><svg class="ic"><use href="#i-refresh"/></svg>Toggle once (Q)</button></div></div>
   <div class="card"><div class="lbl"><svg class="ic"><use href="#i-cpu"/></svg>Self-test</div><div class="sub">T / CT depend on your UPS firmware and may be ignored.</div>
    <div class="ctl"><button class="btn pri" data-c="test" data-q="Start battery self-test?" data-m="The UPS briefly switches to battery. Make sure connected loads can tolerate this."><svg class="ic"><use href="#i-play"/></svg>Start test (T)</button><button class="btn" data-c="cancel_test"><svg class="ic"><use href="#i-x"/></svg>Cancel (CT)</button></div></div>
   <div class="card"><div class="lbl"><svg class="ic"><use href="#i-refresh"/></svg>Statistics</div><div class="sub">Clears min/max values since boot. History charts are kept.</div>
@@ -249,11 +257,33 @@ input[type=text]{flex:1;min-width:120px;background:var(--pn2);border:1px solid v
 
 <script>
 const $=i=>document.getElementById(i),css=n=>getComputedStyle(document.body).getPropertyValue(n).trim();
+const firebaseConfig={
+ apiKey:'AIzaSyBkTg1v1IsnOVlyk9oD6TINu9qCyToqKGI',
+ authDomain:'aquasync-esp32.firebaseapp.com',
+ databaseURL:'https://aquasync-esp32-default-rtdb.asia-southeast1.firebasedatabase.app',
+ projectId:'aquasync-esp32',
+ storageBucket:'aquasync-esp32.firebasestorage.app',
+ messagingSenderId:'288741461787',
+ appId:'1:288741461787:web:9fa3be0711f2cb5e2a8dbe'
+};
+let firebaseModulesPromise=null,firebaseApp=null,firebaseDatabase=null;
+async function firebaseServices(){
+ try{
+  if(!firebaseModulesPromise)firebaseModulesPromise=Promise.all([
+   import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js'),
+   import('https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js')
+  ]);
+  const [appSdk,databaseSdk]=await firebaseModulesPromise;
+  if(!firebaseApp)firebaseApp=appSdk.initializeApp(firebaseConfig);
+  if(!firebaseDatabase)firebaseDatabase=databaseSdk.getDatabase(firebaseApp);
+  return{database:firebaseDatabase,ref:databaseSdk.ref,get:databaseSdk.get};
+ }catch(error){firebaseModulesPromise=null;throw error}
+}
 const f=(v,d=1)=>v==null?'\u2014':Number(v).toFixed(d);
 const ic=(n,c)=>'<svg class="ic '+(c||'')+'"><use href="#i-'+n+'"/></svg>';
 const dur=s=>s<60?Math.round(s)+'s':s<3600?Math.round(s/60)+'m':(s/3600).toFixed(1)+'h';
 const upf=s=>{const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return(d?d+'d ':'')+(h||d?h+'h ':'')+m+'m'};
-let S=null,H={in:[],out:[],bat:[],load:[],freq:[]},hseq=0,STEP=5,RANGE=720,page='ov',lastOk=0,lat=0,EV=[],evF='all',evPrev=-1,evSeen=-1;
+let S=null,H={in:[],out:[],bat:[],load:[],freq:[]},liveH=H,historyEpochs=[],historyMode=false,hseq=0,STEP=5,RANGE=720,page='ov',lastOk=0,lat=0,EV=[],evF='all',evPrev=-1,evSeen=-1;
 
 class LC{
  constructor(id,ser,o){this.cv=$(id);this.s=ser;this.o=o||{};this.h=null;
@@ -266,7 +296,9 @@ class LC{
   if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
   const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
   const o=this.o,L=o.norm?12:48,R=14,T=16,B=26,pw=w-L-R,ph=h-T-B,dec=o.dec==null?1:o.dec;
-  const ds=this.s.map(s=>H[s.k].slice(-RANGE)),n=Math.max(...ds.map(d=>d.length));
+  const raw=this.s.map(s=>historyMode?H[s.k]:H[s.k].slice(-RANGE));
+  const count=Math.max(...raw.map(d=>d.length)),stride=historyMode?Math.max(1,Math.ceil(count/1000)):1;
+  const ds=raw.map(d=>stride===1?d:d.filter((_,i)=>i%stride===0||i===d.length-1)),n=Math.max(...ds.map(d=>d.length));
   c.font='11px ui-monospace,Consolas,monospace';c.fillStyle=css('--mu');c.strokeStyle=css('--bd');c.lineWidth=1;
   if(n<2){c.textAlign='center';c.fillText('Collecting telemetry...',w/2,h/2);return}
   const rg=ds.map(d=>{let lo=1e9,hi=-1e9;d.forEach(v=>{if(v<lo)lo=v;if(v>hi)hi=v});return[lo,hi]});
@@ -276,7 +308,7 @@ class LC{
   const X=i=>L+pw*i/(n-1),Y=(si,v)=>{const r=rr[o.norm?si:0];return T+ph*(1-(v-r[0])/(r[1]-r[0]))};
   c.textAlign='right';
   for(let i=0;i<=4;i++){const y=T+ph*i/4;c.beginPath();c.moveTo(L,y);c.lineTo(w-R,y);c.stroke();if(!o.norm)c.fillText((rr[0][1]-(rr[0][1]-rr[0][0])*i/4).toFixed(dec),L-6,y+4)}
-  c.textAlign='center';[0,.25,.5,.75,1].forEach(p=>{const i=Math.round((n-1)*p);c.fillText(i==n-1?'now':'-'+dur((n-1-i)*STEP),Math.min(Math.max(X(i),L+18),w-R-18),h-7)});
+  c.textAlign='center';(historyMode?[0,.5,1]:[0,.25,.5,.75,1]).forEach(p=>{const i=Math.round((n-1)*p),label=historyMode?new Date(historyEpochs[Math.round((historyEpochs.length-1)*p)]*1000).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):i==n-1?'now':'-'+dur((n-1-i)*STEP);c.fillText(label,Math.min(Math.max(X(i),L+18),w-R-18),h-7)});
   if(ref!=null&&ref>0&&!o.norm){c.save();c.setLineDash([6,5]);c.strokeStyle=css('--wn');c.beginPath();c.moveTo(L,Y(0,ref));c.lineTo(w-R,Y(0,ref));c.stroke();c.restore()}
   ds.forEach((d,si)=>{const col=css(this.s[si].c),off=n-d.length;
    c.beginPath();d.forEach((v,i)=>{const x=X(i+off),y=Y(si,v);i?c.lineTo(x,y):c.moveTo(x,y)});
@@ -291,7 +323,7 @@ class LC{
    rows.forEach(r=>{c.fillStyle=r.c;c.beginPath();c.arc(x,r.y,4.5,0,7);c.fill()});
    const bw=150,bh=26+rows.length*17,bx=x>w/2?x-bw-12:x+12;
    c.fillStyle=css('--pn2');c.strokeStyle=css('--ac');c.lineWidth=1;c.beginPath();c.roundRect?c.roundRect(bx,T+4,bw,bh,8):c.rect(bx,T+4,bw,bh);c.fill();c.stroke();
-   c.textAlign='left';c.fillStyle=css('--mu');c.fillText(i==n-1?'now':dur((n-1-i)*STEP)+' ago',bx+9,T+20);
+   c.textAlign='left';c.fillStyle=css('--mu');const tipTime=historyMode?new Date(historyEpochs[Math.round((historyEpochs.length-1)*i/(n-1))]*1000).toLocaleString():i==n-1?'now':dur((n-1-i)*STEP)+' ago';c.fillText(tipTime,bx+9,T+20);
    rows.forEach((r,k)=>{c.fillStyle=r.c;c.fillText(r.l+': '+r.v.toFixed(dec)+(o.unit||''),bx+9,T+38+k*17)})}
  }
 }
@@ -310,7 +342,7 @@ function spark(cv,d,col){const dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv.cli
  const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);let lo=Math.min(...d),hi=Math.max(...d);if(hi-lo<.5){const m=(hi+lo)/2;lo=m-.25;hi=m+.25}
  const X=i=>w*i/(d.length-1),Y=v=>h-3-(h-6)*(v-lo)/(hi-lo);c.beginPath();d.forEach((v,i)=>i?c.lineTo(X(i),Y(v)):c.moveTo(X(i),Y(v)));c.strokeStyle=col;c.lineWidth=1.6;c.stroke();
  c.lineTo(w,h);c.lineTo(0,h);const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,col+'40');g.addColorStop(1,col+'00');c.fillStyle=g;c.fill()}
-function sparks(){if(page!='ov')return;KP.forEach(k=>{if(k[5])spark($('k-'+k[0]).querySelector('canvas'),H[k[5]].slice(-120),css(k[6]))})}
+function sparks(){if(page!='ov')return;KP.forEach(k=>{if(k[5])spark($('k-'+k[0]).querySelector('canvas'),liveH[k[5]].slice(-120),css(k[6]))})}
 
 const FL=[[7,'Utility fail','Mains lost; UPS is running from battery.','ut','e'],[6,'Battery low','Battery voltage below the UPS low threshold.','bl','e'],[5,'AVR boost/buck','Voltage regulation (bypass/AVR) is active.','by','w'],[4,'UPS fault','UPS reports a hardware fault.','uf','e'],[3,'Standby type','UPS is offline / line-interactive type.','sb','i'],[2,'Test running','Battery self-test is in progress.','ts','w'],[1,'Shutdown','A shutdown is pending.','sd','e'],[0,'Beeper','Audible alarm is enabled.','bp','i']];
 const DESC={'ONLINE':'Utility power is present and passing to the load.','ON BATTERY':'Utility failed. The load is running from the battery.','BATTERY LOW':'On battery and critically low. Shut down loads now.','FAULT':'The UPS reports a hardware fault.','SELF-TEST':'Battery self-test in progress.','AVR ACTIVE':'Automatic voltage regulation is correcting the input.','OFFLINE':'No valid reply from the UPS. Check wiring, divider and baud rate.'};
@@ -320,7 +352,7 @@ const PG=[['ov','Overview','grid','Command Center'],['an','Analytics','chart','L
 const NAV=PG.map(p=>'<button class="nv" data-p="'+p[0]+'">'+ic(p[2])+'<span>'+p[1]+'</span></button>').join('');$('nav').innerHTML=NAV;$('bnav').innerHTML=NAV;
 document.querySelectorAll('.nv').forEach(b=>b.onclick=()=>{location.hash=b.dataset.p});
 function go(p){if(!PG.some(x=>x[0]==p))p='ov';page=p;PG.forEach(x=>{$('p-'+x[0]).hidden=x[0]!=p});document.querySelectorAll('.nv').forEach(b=>b.classList.toggle('on',b.dataset.p==p));
- const g=PG.find(x=>x[0]==p);$('ptitle').textContent=g[3];$('crumb').textContent='UPS / '+g[1];const el=$('p-'+p);el.classList.remove('page');void el.offsetWidth;el.classList.add('page');
+ const g=PG.find(x=>x[0]==p);$('ptitle').textContent=p=='an'&&historyMode?'Monthly History':g[3];$('crumb').textContent='UPS / '+(p=='an'&&historyMode?'History':g[1]);const el=$('p-'+p);el.classList.remove('page');void el.offsetWidth;el.classList.add('page');
  if(S)render();if(p=='ct')loadLog();if(p=='ev')loadEvents();scrollTo(0,0);requestAnimationFrame(redraw)}
 addEventListener('hashchange',()=>go(location.hash.slice(1)));
 $('bell').onclick=()=>{location.hash='ev'};
@@ -342,6 +374,10 @@ function render(){
  $('wf').textContent=s.rssi+' dBm';$('upt').textContent=upf(s.up);$('sf').textContent=s.ip+' \u00b7 '+s.host+'.local';
  const A=alerts();$('bc').hidden=!A.length;$('bc').textContent=A.length;
  $('bn2').hidden=ON;$('bn2').lastChild.textContent=s.had?'UPS serial link lost \u2014 showing last known values ('+(s.age==null?'':dur(s.age/1000)+' old')+'). The ESP32 is reachable.':'No data from the UPS yet. Check TX/RX wiring, voltage divider and 2400 baud.';
+ const bm=s.beeperMode||'momentary',fixedOn=bm==='on',fixedOff=bm==='off';
+ $('beeperActual').textContent='UPS-reported beeper: '+(!s.had?'unknown':F.bp?'ON':'OFF');
+ $('beeperPolicy').textContent=fixedOn?'Persistent target: ON':fixedOff?'Persistent target: OFF':'Mode: momentary';
+ [['beepOn',fixedOn],['beepOff',fixedOff],['beepToggle',false]].forEach(([id,selected])=>{$(id).classList.toggle('sel',selected);$(id).setAttribute('aria-pressed',selected?'true':'false')});
  if(page=='ov'){
   ring('rLoad',s.load,css(s.load>80?'--er':s.load>60?'--wn':'--c1'));$('vLoad').textContent=s.load==null?'--':s.load;
   ring('rBat',s.batPct,css(s.batPct<25?'--er':s.batPct<50?'--wn':'--ok'));$('vBat').textContent=s.batPct==null?'--':Math.round(s.batPct)+'%';$('vBatV').textContent=f(s.bat,2)+' V';
@@ -354,7 +390,7 @@ function render(){
   KP.forEach(k=>{const el=$('k-'+k[0]),v=s[k[7]],b=el.querySelector('b'),t=f(v,k[4]);
    if(b.textContent!==t){b.textContent=t;el.classList.remove('fl');void el.offsetWidth;el.classList.add('fl')}
    let sub='';const st=s.st[k[0]];
-   if(k[5]){const a=H[k[5]];if(v!=null&&a.length>12){const d=v-a[a.length-13];sub='\u0394 1m '+(d>0?'+':'')+d.toFixed(k[4])}if(st)sub+=' \u00b7 '+f(st[0],k[4])+'\u2013'+f(st[1],k[4])}
+   if(k[5]){const a=liveH[k[5]];if(v!=null&&a.length>12){const d=v-a[a.length-13];sub='\u0394 1m '+(d>0?'+':'')+d.toFixed(k[4])}if(st)sub+=' \u00b7 '+f(st[0],k[4])+'\u2013'+f(st[1],k[4])}
    else sub=k[0]=='flt'?'last abnormal input':(v==null&&s.had?'not reported by UPS':'');
    el.querySelector('.sub').textContent=sub||'\u00a0';
    let lv='';if(v!=null){if(k[0]=='in'||k[0]=='out'){const d=Math.abs(v-nom)/nom;lv=d>.2?'e':d>.1?'w':''}else if(k[0]=='load')lv=v>90?'e':v>75?'w':'';else if(k[0]=='bat')lv=F.bl?'e':v<11.5?'w':'';else if(k[0]=='freq'&&s.rated)lv=Math.abs(v-s.rated.f)>3?'w':''}
@@ -362,9 +398,11 @@ function render(){
   const mx=nom*1.3,bar=(l,v,c)=>'<div class="vb"><div class="t"><span>'+l+'</span><b style="color:var(--tx)">'+f(v)+' V</b></div><div class="bar"><i style="width:'+Math.max(0,Math.min(100,(v||0)/mx*100))+'%;background:'+c+'"></i><s style="left:'+(nom/mx*100)+'%"></s></div></div>';
   $('vb').innerHTML=s.had?bar('Input',s.inV,css('--c1'))+bar('Output',s.outV,css('--c3')):'<div class="mu">No telemetry yet.</div>';
   $('al').innerHTML=alHTML(A)}
- if(page=='an'){$('lvIn').textContent=f(s.inV)+' V';$('lvOut').textContent=f(s.outV)+' V';$('lvLoad').textContent=f(s.load,0)+' %';$('lvBat').textContent=f(s.bat,2)+' V';$('lvFreq').textContent=f(s.freq)+' Hz';
-  const R=[['Input','in','V',1,s.inV],['Output','out','V',1,s.outV],['Load','load','%',0,s.load],['Frequency','freq','Hz',1,s.freq],['Battery','bat','V',2,s.bat]];
-  $('stats').innerHTML=R.map(r=>{const m=s.st[r[1]];return'<tr><td>'+r[0]+' ('+r[2]+')</td><td>'+(m?f(m[0],r[3]):'\u2014')+'</td><td><b>'+f(r[4],r[3])+'</b></td><td>'+(m?f(m[1],r[3]):'\u2014')+'</td></tr>'}).join('')}
+ if(page=='an'){const values=historyMode?H:{in:[s.inV],out:[s.outV],load:[s.load],freq:[s.freq],bat:[s.bat]},last=k=>values[k].length?values[k][values[k].length-1]:null;
+  $('lvIn').textContent=f(last('in'))+' V';$('lvOut').textContent=f(last('out'))+' V';$('lvLoad').textContent=f(last('load'),0)+' %';$('lvBat').textContent=f(last('bat'),2)+' V';$('lvFreq').textContent=f(last('freq'))+' Hz';
+  $('statsTitle').textContent=historyMode?'Selected month \u00b7 min / max':'Since boot \u00b7 min / max';$('statsNow').textContent=historyMode?'Latest':'Now';
+  const R=[['Input','in','V',1],['Output','out','V',1],['Load','load','%',0],['Frequency','freq','Hz',1],['Battery','bat','V',2]];
+  $('stats').innerHTML=R.map(r=>{const a=values[r[1]],m=historyMode?(a.length?[Math.min(...a),Math.max(...a)]:null):s.st[r[1]];return'<tr><td>'+r[0]+' ('+r[2]+')</td><td>'+(m?f(m[0],r[3]):'\u2014')+'</td><td><b>'+f(last(r[1]),r[3])+'</b></td><td>'+(m?f(m[1],r[3]):'\u2014')+'</td></tr>'}).join('')}
  if(page=='bt')renderBat();
  if(page=='dg')renderDiag();
  if(page=='ev'){$('al2').innerHTML=alHTML(A);if(s.evSeq!==evSeen)loadEvents()}
@@ -374,7 +412,7 @@ function render(){
 function renderBat(){const s=S,F=s.f||{},p=s.batPct,col=F.bl||p<25?'--er':p<50?'--wn':'--ok';
  $('batv').style.setProperty('--bc',css(col));$('batv').classList.toggle('pulsing',!!F.ut);
  $('bFill').style.transform='scaleY('+((p||0)/100)+')';$('bPct').textContent=p==null?'--':Math.round(p)+'%';
- const a=H.bat,d=a.length>12?s.bat-a[a.length-13]:null,state=!s.had?'No data':F.bl?'Critical':p<50?'Warning':'Healthy';
+ const a=liveH.bat,d=a.length>12?s.bat-a[a.length-13]:null,state=!s.had?'No data':F.bl?'Critical':p<50?'Warning':'Healthy';
  $('bInfo').innerHTML=[['Voltage (measured)',f(s.bat,2)+' V'],['Charge (estimated)',p==null?'\u2014':'~'+Math.round(p)+' %'],['State',state],['Trend (1 min)',d==null?'\u2014':(d>0?'+':'')+d.toFixed(2)+' V'],['Power path',!s.had?'\u2014':F.ut?'Discharging (on battery)':'Mains present'],['Charge status','not reported by UPS'],['Runtime','not measured'],['Low flag (b6)',F.bl?'ACTIVE':'clear']].map(x=>'<dt>'+x[0]+'</dt><dd>'+x[1]+'</dd>').join('')}
 const hex=t=>t?[...t].map(c=>c.charCodeAt(0).toString(16).padStart(2,'0').toUpperCase()).join(' ')+' 0D':'--';
 function renderDiag(){const s=S,b=s.bits||'--------',SV={e:'critical',w:'warning',i:'info'};
@@ -404,8 +442,63 @@ async function tickStatus(){const t0=performance.now();
  try{const r=await fetch('/api/status',{cache:'no-store'});if(!r.ok)throw 0;S=await r.json();lat=Math.round(performance.now()-t0);lastOk=Date.now();document.body.classList.remove('sk');$('bn1').hidden=true;render()}
  catch(e){$('bn1').hidden=false;$('bn1').lastChild.textContent='Dashboard cannot reach the ESP32 \u2014 retrying...';$('ld').className='dot lost';$('lt').textContent='ESP32 OFFLINE'}}
 async function tickHist(){try{const j=await(await fetch('/api/history?since='+hseq,{cache:'no-store'})).json();
- if(j.seq<hseq||(hseq>0&&j.from>hseq))for(const k in H)H[k]=[];
- STEP=j.step;for(const k in H){H[k]=H[k].concat(j[k]);if(H[k].length>720)H[k]=H[k].slice(-720)}hseq=j.seq;redraw()}catch(e){}}
+ if(j.seq<hseq||(hseq>0&&j.from>hseq))for(const k in liveH)liveH[k]=[];
+ STEP=j.step;for(const k in liveH){liveH[k]=liveH[k].concat(j[k]);if(liveH[k].length>720)liveH[k]=liveH[k].slice(-720)}hseq=j.seq;
+ if(!historyMode){H=liveH;redraw()}}catch(e){}}
+
+let historyRequest=0;
+function emptySeries(){return{in:[],out:[],bat:[],load:[],freq:[]}}
+function parseRawQS(raw){
+ if(typeof raw!=='string')return null;
+ const start=raw.indexOf('(');if(start<0)return null;
+ const fields=raw.slice(start+1).trim().split(/\s+/);
+ if(fields.length<8||fields[7].length!==8)return null;
+ const values={in:Number(fields[0]),out:Number(fields[2]),load:Number(fields[3]),freq:Number(fields[4]),bat:Number(fields[5])};
+ return Object.values(values).every(Number.isFinite)?values:null;
+}
+async function loadFirebaseMonth(){
+ const month=$('historyMonth').value,match=/^(\d{4})-(\d{2})$/.exec(month),requestId=++historyRequest;
+ if(!match){$('historyStatus').textContent='Choose a month first';return}
+ $('historyStatus').textContent='Loading Firebase history...';
+ try{
+  const services=await firebaseServices();
+  const snapshot=await services.get(services.ref(services.database,'upsHistory/'+match[1]+'/'+match[2]));
+  const data=snapshot.val();
+  const rows=(data&&typeof data==='object'?Object.entries(data):[])
+   .map(([key,row])=>{const values=row&&parseRawQS(row.rawQS),epoch=Number(row&&row.timestamp!=null?row.timestamp:key);return values&&Number.isFinite(epoch)?{epoch,...values}:null})
+   .filter(Boolean)
+   .sort((a,b)=>a.epoch-b.epoch);
+  if(!historyMode||requestId!==historyRequest)return;
+  historyEpochs=rows.map(row=>row.epoch);
+  H={in:rows.map(row=>row.in),out:rows.map(row=>row.out),bat:rows.map(row=>row.bat),load:rows.map(row=>row.load),freq:rows.map(row=>row.freq)};
+  $('historyStatus').textContent=rows.length?rows.length.toLocaleString()+' samples loaded':'No records for this month';
+  if(S)render();redraw();
+ }catch(error){
+  if(!historyMode||requestId!==historyRequest)return;
+  $('historyStatus').textContent='Firebase history unavailable';
+  console.error('Firebase history load failed',error);
+  toast('Could not load Firebase history: '+error.message,true);
+ }
+}
+function setHistoryMode(enabled){
+ historyMode=enabled;
+ document.querySelectorAll('#dataMode button').forEach(button=>button.classList.toggle('on',(button.dataset.mode==='history')===enabled));
+ $('rng').hidden=enabled;
+ $('ptitle').textContent=enabled?'Monthly History':'Live Analytics';
+ $('crumb').textContent='UPS / '+(enabled?'History':'Analytics');
+ if(enabled){H=emptySeries();historyEpochs=[];loadFirebaseMonth()}
+ else{$('historyStatus').textContent='';H=liveH;historyRequest++;if(S)render();redraw()}
+}
+document.querySelectorAll('#dataMode button').forEach(button=>button.onclick=()=>setHistoryMode(button.dataset.mode==='history'));
+function shiftHistoryMonth(offset){
+ const current=new Date(),date=new Date(current.getFullYear(),current.getMonth()+offset,1);
+ $('historyMonth').value=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0');
+ if(historyMode)loadFirebaseMonth();
+}
+$('historyMonth').value=new Date().getFullYear()+'-'+String(new Date().getMonth()+1).padStart(2,'0');
+$('historyMonth').onchange=()=>{if(historyMode)loadFirebaseMonth()};
+$('thisMonth').onclick=()=>shiftHistoryMonth(0);
+$('lastMonth').onclick=()=>shiftHistoryMonth(-1);
 
 const ask=(t,m)=>new Promise(r=>{$('mt').textContent=t;$('mm').textContent=m||'';$('mdl').classList.add('show');const d=v=>{$('mdl').classList.remove('show');r(v)};$('my').onclick=()=>d(true);$('mn').onclick=()=>d(false)});
 async function cmd(c,btn){if(btn)btn.classList.add('busy');
@@ -416,8 +509,9 @@ async function sendRaw(q){q=(q||'').trim();if(!q)return;
  try{const j=await(await fetch('/api/cmd?c=raw&q='+encodeURIComponent(q),{cache:'no-store'})).json();if(!j.ok)toast(j.msg,true);loadLog();$('rawIn').value=''}catch(e){toast('Request failed',true)}}
 function toast(m,er){const t=$('toast');t.innerHTML=ic(er?'alert':'check')+'<span></span>';t.lastChild.textContent=m;t.className='show'+(er?' e':'');clearTimeout(t._t);t._t=setTimeout(()=>t.className='',2800)}
 function cp(id){const t=$(id).textContent;const done=()=>toast('Copied');if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(done);else{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(e){}a.remove()}}
-function csv(){const n=H.in.length;let t='seconds_ago,input_V,output_V,load_pct,battery_V,freq_Hz\n';for(let i=0;i<n;i++)t+=[(n-1-i)*STEP,H.in[i],H.out[i],H.load[i],H.bat[i],H.freq[i]].join(',')+'\n';
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='ups_history.csv';a.click()}
+function csv(){const n=H.in.length;let t=historyMode?'timestamp,input_V,output_V,load_pct,battery_V,freq_Hz\n':'seconds_ago,input_V,output_V,load_pct,battery_V,freq_Hz\n';
+ for(let i=0;i<n;i++)t+=[historyMode?new Date(historyEpochs[i]*1000).toISOString():(n-1-i)*STEP,H.in[i],H.out[i],H.load[i],H.bat[i],H.freq[i]].join(',')+'\n';
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download=historyMode?'ups_history_'+$('historyMonth').value+'.csv':'ups_history.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 document.querySelectorAll('#rng button').forEach(b=>b.onclick=()=>{RANGE=+b.dataset.r;document.querySelectorAll('#rng button').forEach(x=>x.classList.toggle('on',x===b));redraw()});
 function theme(t){document.documentElement.dataset.theme=t;$('thu').setAttribute('href',t=='light'?'#i-moon':'#i-sun');try{localStorage.setItem('th',t)}catch(e){}requestAnimationFrame(()=>{if(S)render();redraw()})}
 $('theme').onclick=()=>theme(document.documentElement.dataset.theme=='light'?'dark':'light');
