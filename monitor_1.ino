@@ -25,36 +25,98 @@ struct UPSData {
 
 UPSData ups;
 bool lastUtilityState = false;
+unsigned long lastPollTime = 0;
+const unsigned long POLL_INTERVAL = 2000; // Poll every 2 seconds
 
 void setup() {
   Serial.begin(115200);
   upsSerial.begin(2400, SERIAL_8N1, UPS_RX_PIN, UPS_TX_PIN);
-  delay(1000);
-  Serial.println("UPS Live Monitor Started (Blazer QS @ 2400 baud)");
+  
+  // Flush startup noise so first poll succeeds cleanly
+  delay(500);
+  while (upsSerial.available()) upsSerial.read();
+
+  Serial.println("\n==========================================");
+  Serial.println("  ESP32 UPS Monitor & Buzzer Controller");
+  Serial.println("  Commands: 'off', 'on', 'toggle', 'test'");
+  Serial.println("==========================================");
 }
 
 void loop() {
-  if (pollUPS(ups)) {
-    printTelemetry(ups);
+  // 1. Check for user commands typed in Serial Monitor
+  handleSerialCommands();
 
-    // Example Event Trigger: Detect AC Power Loss / Restoration
-    if (ups.utilityFail && !lastUtilityState) {
-      Serial.println(">>> ALERT: AC MAINS LOST! Running on Battery.");
-      // Add Wi-Fi / Telegram / MQTT / Relay trigger here
-    } else if (!ups.utilityFail && lastUtilityState) {
-      Serial.println(">>> INFO: AC MAINS RESTORED.");
-    }
-    lastUtilityState = ups.utilityFail;
+  // 2. Non-blocking poll every 2 seconds (keeps Serial Monitor responsive)
+  if (millis() - lastPollTime >= POLL_INTERVAL) {
+    lastPollTime = millis();
 
-    // Example Event Trigger: Low Battery Warning
-    if (ups.utilityFail && ups.batteryVoltage < 11.0) {
-      Serial.println(">>> CRITICAL: BATTERY LOW (< 11.0V)!");
+    if (pollUPS(ups)) {
+      printTelemetry(ups);
+
+      // Alert when AC power fails or returns
+      if (ups.utilityFail && !lastUtilityState) {
+        Serial.println(">>> ALERT: AC MAINS LOST! Running on Battery.");
+      } else if (!ups.utilityFail && lastUtilityState) {
+        Serial.println(">>> INFO: AC MAINS RESTORED.");
+      }
+      lastUtilityState = ups.utilityFail;
+
+      if (ups.utilityFail && ups.batteryVoltage < 11.0) {
+        Serial.println(">>> CRITICAL: BATTERY LOW (< 11.0V)!");
+      }
+    } else {
+      Serial.println("Warning: No valid response from UPS.");
     }
-  } else {
-    Serial.println("Warning: No valid response from UPS.");
+  }
+}
+
+void handleSerialCommands() {
+  if (!Serial.available()) return;
+
+  String cmd = Serial.readStringUntil('\n');
+  cmd.trim();
+  cmd.toLowerCase();
+
+  if (cmd == "off" || cmd == "0") {
+    setBeeper(false);
+  } else if (cmd == "on" || cmd == "1") {
+    setBeeper(true);
+  } else if (cmd == "toggle") {
+    Serial.println(">>> Toggling UPS beeper...");
+    upsSerial.print("Q\r");
+    upsSerial.flush();
+    delay(250);
+  } else if (cmd == "test") {
+    Serial.println(">>> Starting 10-second battery self-test...");
+    upsSerial.print("T\r");
+    upsSerial.flush();
+    delay(250);
+  } else if (cmd.length() > 0) {
+    Serial.println("Unknown command. Use: off, on, toggle, or test");
+  }
+}
+
+void setBeeper(bool targetState) {
+  // Refresh current UPS state first so we know if a toggle is needed
+  if (!pollUPS(ups)) {
+    Serial.println(">>> Failed to read UPS state before changing beeper.");
+    return;
   }
 
-  delay(2000); // Poll every 2 seconds
+  if (ups.beeperOn == targetState) {
+    Serial.printf(">>> Beeper is already %s.\n", targetState ? "ON" : "OFF");
+    return;
+  }
+
+  Serial.printf(">>> Turning UPS beeper %s...\n", targetState ? "ON" : "OFF");
+  upsSerial.print("Q\r");
+  upsSerial.flush();
+  delay(250);
+
+  // Confirm the change immediately
+  if (pollUPS(ups)) {
+    Serial.printf(">>> Confirmed: Beep is now %s.\n", ups.beeperOn ? "ON" : "OFF");
+  }
 }
 
 bool pollUPS(UPSData &data) {
@@ -75,11 +137,10 @@ bool pollUPS(UPSData &data) {
     if (resp.length() >= 46) break;
   }
 
-  // Expected format: (012.3 012.3 230.5 002 50.0 11.8 --.- 10001001
   int startIdx = resp.indexOf('(');
   if (startIdx == -1 || resp.length() - startIdx < 46) return false;
 
-  String p = resp.substring(startIdx + 1); // Strip leading '('
+  String p = resp.substring(startIdx + 1);
 
   data.inputVoltage   = p.substring(0, 5).toFloat();
   data.faultVoltage   = p.substring(6, 11).toFloat();
