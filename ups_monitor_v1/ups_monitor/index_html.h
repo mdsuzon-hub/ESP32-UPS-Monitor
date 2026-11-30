@@ -55,7 +55,10 @@ main{padding:18px 22px 30px;min-width:0;max-width:1400px;width:100%}
 .chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}.bd{display:inline-flex;gap:6px;align-items:center;padding:4px 10px;border-radius:8px;background:var(--pn2);border:1px solid var(--bd);font:12px var(--mono)}.bd .ic{color:var(--ac)}
 .ringc{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
 .ring{position:relative;width:150px;max-width:100%;margin:8px auto 0}.ring svg{width:100%;display:block}.ring circle{fill:none;stroke-width:9}.ring .bg{stroke:var(--bd)}.ring .fg{stroke-linecap:round;transition:stroke-dashoffset .8s cubic-bezier(.3,.8,.3,1),stroke .3s}
-.rv{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}.rv b{font:700 30px/1 var(--mono)}.rv span{font:11px var(--mono);color:var(--mu)}
+.rv{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}.rv b{font:700 30px/1 var(--mono)}.rv span{font:11px var(--mono);color:var(--mu)}.rv .bst{max-width:120px;margin-top:3px;text-align:center;font-size:9px;line-height:1.2}
+#batOverviewCard.charging .fg{--charge-glow:var(--ok);animation:chargeGlow 1.4s ease-in-out infinite}
+#batOverviewCard.discharging .fg{--charge-glow:var(--wn);animation:chargeGlow 1.8s ease-in-out infinite}
+@keyframes chargeGlow{50%{opacity:.45;filter:drop-shadow(0 0 4px var(--charge-glow))}}
 .flow{display:grid;grid-template-columns:1fr 72px 1fr 72px 1fr;align-items:center;margin-top:12px}
 .fn{background:var(--pn2);border:1px solid var(--bd);border-radius:14px;padding:14px;transition:.4s;min-width:0}.fn.act{border-color:var(--st);box-shadow:0 0 18px -8px var(--st)}.fn.dim{opacity:.5}
 .fn b{display:block;font:700 26px/1.2 var(--mono);margin-top:6px}.fn span{font:12px var(--mono);color:var(--mu)}
@@ -92,7 +95,7 @@ input[type=text]{flex:1;min-width:120px;background:var(--pn2);border:1px solid v
 .ev .ic{color:var(--c);font-size:17px;margin-top:2px}.ev time{margin-left:auto;font:12px var(--mono);color:var(--mu);white-space:nowrap}.ev.new{animation:evin .8s}@keyframes evin{from{background:rgba(34,211,238,.18);transform:translateX(-10px);opacity:0}}
 .sig{display:flex;gap:5px;align-items:flex-end;height:46px}.sig i{width:10px;border-radius:3px;background:var(--bd);transition:.4s}.sig i.on{background:var(--ac)}
 .bw{display:flex;gap:20px;align-items:center;flex-wrap:wrap;justify-content:center}.batv{width:170px;flex:none}.batv svg{width:100%;display:block}
-.bfill{transform-origin:50% 100%;transform-box:fill-box;transition:transform .9s cubic-bezier(.3,.8,.3,1)}.pulsing .bfill{animation:pulse 1.8s infinite}
+.bfill{transform-origin:50% 100%;transform-box:fill-box;transition:transform .9s cubic-bezier(.3,.8,.3,1)}.batv.charging .bfill{animation:chargeGlow 1.4s ease-in-out infinite;--charge-glow:var(--ok)}.batv.discharging .bfill{animation:chargeGlow 1.8s ease-in-out infinite;--charge-glow:var(--wn)}
 .mdl{display:none;position:fixed;inset:0;z-index:50;place-items:center;background:rgba(2,5,12,.7);padding:20px}.mdl.show{display:grid;animation:in .2s}.mdl .card{max-width:380px;width:100%}.mdl .card:hover{transform:none}
 #toast{position:fixed;left:50%;bottom:90px;transform:translate(-50%,20px);background:var(--pn);border:1px solid var(--ac);padding:10px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:.25s;z-index:60;display:flex;gap:8px;align-items:center;max-width:90vw}#toast.show{opacity:1;transform:translate(-50%,0)}#toast.e{border-color:var(--er)}
 .bnav{display:none}
@@ -153,7 +156,7 @@ input[type=text]{flex:1;min-width:120px;background:var(--pn2);border:1px solid v
    <div><div class="lbl"><svg class="ic"><use href="#i-bolt"/></svg>System status</div><div class="stt" id="stTxt">--</div><div class="mu" id="stDesc">Waiting for telemetry...</div>
    <div class="chips"><span class="bd"><svg class="ic"><use href="#i-plug"/></svg><span id="bSrc">--</span></span><span class="bd"><svg class="ic"><use id="bpU" href="#i-vol"/></svg><span id="bBp">--</span></span><span class="bd"><svg class="ic"><use href="#i-clock"/></svg><span id="bAge">--</span></span></div></div></div>
   <div class="card ringc"><div class="lbl"><svg class="ic"><use href="#i-gauge"/></svg>Load</div><div class="ring"><svg viewBox="0 0 120 120"><circle class="bg" cx="60" cy="60" r="52"/><circle class="fg" id="rLoad" cx="60" cy="60" r="52" stroke-dasharray="326.7" stroke-dashoffset="326.7" transform="rotate(-90 60 60)"/></svg><div class="rv"><b id="vLoad">--</b><span>% capacity</span></div></div></div>
-  <div class="card ringc"><div class="lbl"><svg class="ic"><use href="#i-battery"/></svg>Battery (est.)</div><div class="ring"><svg viewBox="0 0 120 120"><circle class="bg" cx="60" cy="60" r="52"/><circle class="fg" id="rBat" cx="60" cy="60" r="52" stroke-dasharray="326.7" stroke-dashoffset="326.7" transform="rotate(-90 60 60)"/></svg><div class="rv"><b id="vBat">--</b><span id="vBatV">--</span></div></div></div>
+  <div class="card ringc" id="batOverviewCard"><div class="lbl"><svg class="ic"><use href="#i-battery"/></svg>Battery (est.)</div><div class="ring"><svg viewBox="0 0 120 120"><circle class="bg" cx="60" cy="60" r="52"/><circle class="fg" id="rBat" cx="60" cy="60" r="52" stroke-dasharray="326.7" stroke-dashoffset="326.7" transform="rotate(-90 60 60)"/></svg><div class="rv"><b id="vBat">--</b><span id="vBatV">--</span><span class="bst" id="vBatState">--</span></div></div></div>
  </div>
  <div class="card" style="margin-bottom:14px"><div class="lbl"><svg class="ic"><use href="#i-link"/></svg>Power flow &middot; AC mains &rarr; UPS &rarr; load</div>
   <div class="flow">
@@ -200,9 +203,9 @@ input[type=text]{flex:1;min-width:120px;background:var(--pn2);border:1px solid v
     <text id="bPct" x="100" y="162" text-anchor="middle" font-size="40" font-weight="700" font-family="ui-monospace,Consolas,monospace" fill="var(--tx)">--</text></svg></div>
    <div style="flex:1;min-width:200px"><dl id="bInfo"></dl></div></div></div>
   <div class="card"><div class="lbl"><svg class="ic"><use href="#i-info"/></svg>How to read this</div>
-   <p class="mu">The percentage is <b style="color:var(--wn)">estimated</b> from battery voltage only, using a 12 V lead-acid curve (10.5 V = 0 %, 12.7 V = 100 %, set in the firmware). Voltage sags under load, so treat it as a rough guide.</p>
-   <p class="mu">Runtime is <b>not measured</b> by this UPS protocol and is never shown. Charging state is not reported: only "on battery" (utility fail) is known for certain.</p>
-   <dl><dt>Empty (0 %)</dt><dd>10.5 V</dd><dt>Low warning</dt><dd>11.0 V</dd><dt>Full (100 %)</dt><dd>12.7 V</dd></dl></div>
+   <p class="mu">The percentage is an <b style="color:var(--wn)">estimate</b> from a typical 12 V lead-acid resting-voltage curve, smoothed using recent readings. Load, temperature, battery age, and charging voltage affect accuracy; it is not a direct capacity measurement.</p>
+   <p class="mu">Charging direction and speed are estimated from recent voltage changes. The UPS reports no battery current, so charging speed is shown as an approximate percentage-point trend per hour, not a measured current or charge time.</p>
+   <dl><dt>Curve range</dt><dd>10.5–12.7 V</dd><dt>Low warning</dt><dd>11.0 V</dd><dt>Trend window</dt><dd>up to 60 seconds</dd></dl></div>
  </div>
  <div class="card big"><div class="ch"><span>Battery voltage history</span><span class="lg"><i style="background:var(--wn)"></i>Low threshold 11.0 V</span></div><canvas class="cv" id="cB2"></canvas></div>
 </section>
@@ -284,6 +287,7 @@ const ic=(n,c)=>'<svg class="ic '+(c||'')+'"><use href="#i-'+n+'"/></svg>';
 const dur=s=>s<60?Math.round(s)+'s':s<3600?Math.round(s/60)+'m':(s/3600).toFixed(1)+'h';
 const upf=s=>{const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return(d?d+'d ':'')+(h||d?h+'h ':'')+m+'m'};
 let S=null,H={in:[],out:[],bat:[],load:[],freq:[]},liveH=H,historyEpochs=[],historyMode=false,hseq=0,STEP=5,RANGE=720,page='ov',lastOk=0,lat=0,EV=[],evF='all',evPrev=-1,evSeen=-1;
+let batterySamples=[],lastBatteryOkCount=null,smoothedBatteryPct=null;
 
 class LC{
  constructor(id,ser,o){this.cv=$(id);this.s=ser;this.o=o||{};this.h=null;
@@ -363,8 +367,65 @@ function alHTML(a){return a.length?a.map(x=>'<div class="al '+x[0]+'">'+ic(x[1])
 function ring(id,p,col){const e=$(id);e.style.strokeDashoffset=326.7*(1-Math.max(0,Math.min(100,p||0))/100);e.style.stroke=col}
 function setCn(id,on,rev){const e=$(id);e.classList.toggle('on',!!on);e.classList.toggle('rev',!!rev)}
 
+function trackBatterySample(s){
+ if(!s.online||!s.had||s.age==null||s.age>8000||s.bat==null||s.batPct==null){lastBatteryOkCount=null;return}
+ const okCount=Number(s.ok);
+ if(lastBatteryOkCount===okCount)return;
+ lastBatteryOkCount=okCount;
+ const now=Date.now(),previous=batterySamples[batterySamples.length-1];
+ if(previous&&now-previous.t>12000){batterySamples=[];smoothedBatteryPct=Number(s.batPct)}
+ const raw=Math.max(0,Math.min(100,Number(s.batPct)));
+ if(smoothedBatteryPct==null)smoothedBatteryPct=raw;
+ else{
+  const delta=raw-smoothedBatteryPct;
+  const alpha=(s.f&&s.f.bl)?0.8:(s.f&&s.f.ut)?(delta<0?0.45:0.12):(delta<0?0.24:0.12);
+  smoothedBatteryPct+=alpha*delta;
+ }
+ batterySamples.push({t:now,v:Number(s.bat),p:smoothedBatteryPct});
+ if(batterySamples.length>40)batterySamples.shift();
+}
+function batteryPct(s){return smoothedBatteryPct==null?(s.batPct==null?null:Number(s.batPct)):smoothedBatteryPct}
+function batteryTrend(s){
+ if(!s.online||s.age==null||s.age>8000)return null;
+ const points=batterySamples.filter(x=>Date.now()-x.t<=60000);
+ if(points.length<8||points[points.length-1].t-points[0].t<30000)return null;
+ const t0=points[0].t,meanT=points.reduce((sum,x)=>sum+(x.t-t0),0)/points.length;
+ const meanV=points.reduce((sum,x)=>sum+x.v,0)/points.length;
+ const meanP=points.reduce((sum,x)=>sum+x.p,0)/points.length;
+ let variance=0,covV=0,covP=0;
+ points.forEach(x=>{const dt=x.t-t0-meanT;variance+=dt*dt;covV+=dt*(x.v-meanV);covP+=dt*(x.p-meanP)});
+ if(!variance)return null;
+ return{voltsPerHour:covV/variance*3600000,percentPerHour:covP/variance*3600000};
+}
+function batteryState(s){
+ const F=s.f||{},trend=batteryTrend(s),live=s.online&&s.age!=null&&s.age<=8000;
+ let charging=false,discharging=!!(live&&F.ut),status='Trend learning';
+ if(!s.had)status='No battery data';
+ else if(!live)status='Telemetry stale';
+ else if(discharging){
+  const speed=trend&&trend.percentPerHour<-1?' · ~'+Math.abs(trend.percentPerHour).toFixed(1)+'%/h est.':' · trend learning';
+  status='Discharging'+speed;
+ }else if(trend&&trend.percentPerHour>1&&trend.voltsPerHour>.12){
+  charging=true;status='Charging · ~'+trend.percentPerHour.toFixed(1)+'%/h est.';
+ }else if(trend&&trend.voltsPerHour<-.12){
+  status='Voltage falling · check battery';
+ }else if(trend&&Number(s.bat)>=12.65&&Math.abs(trend.voltsPerHour)<=.12){
+  status='Float / maintaining';
+ }else if(!trend){
+  status='Mains · learning voltage trend';
+ }else{
+  status='Mains · charge unconfirmed';
+ }
+ return{trend,charging,discharging,status};
+}
+function outputFlowActive(s){
+ const load=s.load==null?NaN:Number(s.load),F=s.f||{};
+ return!!(s.online&&s.had&&s.age!=null&&s.age<=8000&&Number.isFinite(load)&&load>0&&!F.sd&&!F.uf);
+}
+
 function render(){
  const s=S,ON=s.online,F=s.f||{},nom=s.rated?s.rated.v:230,m=SM[s.status]||SM.OFFLINE;
+ const shownBatteryPct=batteryPct(s),batteryActivity=batteryState(s);
  document.body.dataset.state=m[0];$('orbU').setAttribute('href','#i-'+m[1]);
  $('stTxt').textContent=s.status;$('stDesc').textContent=DESC[s.status]||'';
  $('bSrc').textContent=!s.had?'--':(F.ut?'Battery power':'AC mains');
@@ -379,15 +440,23 @@ function render(){
  $('beeperPolicy').textContent=fixedOn?'Persistent target: ON':fixedOff?'Persistent target: OFF':'Mode: momentary';
  [['beepOn',fixedOn],['beepOff',fixedOff],['beepToggle',false]].forEach(([id,selected])=>{$(id).classList.toggle('sel',selected);$(id).setAttribute('aria-pressed',selected?'true':'false')});
  if(page=='ov'){
-  ring('rLoad',s.load,css(s.load>80?'--er':s.load>60?'--wn':'--c1'));$('vLoad').textContent=s.load==null?'--':s.load;
-  ring('rBat',s.batPct,css(s.batPct<25?'--er':s.batPct<50?'--wn':'--ok'));$('vBat').textContent=s.batPct==null?'--':Math.round(s.batPct)+'%';$('vBatV').textContent=f(s.bat,2)+' V';
+  const outputLoad=s.load==null?null:Number(s.load),outputKnown=ON&&s.had&&s.age!=null&&s.age<=8000&&outputLoad!=null&&Number.isFinite(outputLoad);
+  const outputActive=outputFlowActive(s);
+  ring('rLoad',outputKnown?s.load:null,css(!outputKnown?'--mu':s.load>80?'--er':s.load>60?'--wn':'--c1'));$('vLoad').textContent=outputKnown?s.load:'--';
+  ring('rBat',shownBatteryPct,css(shownBatteryPct==null?'--mu':shownBatteryPct<25?'--er':shownBatteryPct<50?'--wn':'--ok'));
+  $('vBat').textContent=shownBatteryPct==null?'--':Math.round(shownBatteryPct)+'%';$('vBatV').textContent=f(s.bat,2)+' V';
+  $('vBatState').textContent=batteryActivity.status;
+  $('batOverviewCard').classList.toggle('charging',batteryActivity.charging);
+  $('batOverviewCard').classList.toggle('discharging',batteryActivity.discharging);
   $('fM').textContent=s.had?f(s.inV)+' V':'--';$('fM2').textContent=!s.had?'no data':F.ut?'utility failed':'fault '+f(s.fltV)+' V';
   $('fU').textContent=s.status;$('fU2').textContent=s.had?f(s.freq)+' Hz'+(s.temp!=null?' \u00b7 '+f(s.temp)+'\u00b0C':''):'--';
-  $('fL').textContent=s.had?f(s.outV)+' V':'--';$('fL2').textContent=s.had?s.load+'% load':'--';
-  $('fB').textContent=s.had?f(s.bat,2)+' V':'--';$('fB2').textContent=s.had?(F.ut?'discharging':'~'+s.batPct+'% est.'):'--';
-  setCn('f1',ON&&!F.ut);setCn('f2',ON);setCn('f3',ON&&F.ut,true);
-  $('nM').className='fn '+(ON&&!F.ut?'act':'dim');$('nU').className='fn '+(ON?'act':'dim');$('nL').className='fn '+(ON?'act':'dim');$('nB').className='fn '+(ON&&F.ut?'act':'dim');
-  KP.forEach(k=>{const el=$('k-'+k[0]),v=s[k[7]],b=el.querySelector('b'),t=f(v,k[4]);
+  $('fL').textContent=outputKnown?(outputLoad===0?'0% load':f(s.outV)+' V'):'--';
+  $('fL2').textContent=outputKnown?(outputLoad===0?'Output idle':outputLoad+'% load'):'Output unavailable';
+  $('fB').textContent=s.had?f(s.bat,2)+' V':'--';$('fB2').textContent=s.had?batteryActivity.status:'--';
+  const batteryFlow=batteryActivity.charging||batteryActivity.discharging;
+  setCn('f1',ON&&!F.ut);setCn('f2',outputActive);setCn('f3',batteryFlow,batteryActivity.discharging);
+  $('nM').className='fn '+(ON&&!F.ut?'act':'dim');$('nU').className='fn '+(ON?'act':'dim');$('nL').className='fn '+(outputActive?'act':'dim');$('nB').className='fn '+(batteryFlow?'act':'dim');
+  KP.forEach(k=>{const el=$('k-'+k[0]),v=k[0]=='load'&&(!ON||s.age==null||s.age>8000)?null:s[k[7]],b=el.querySelector('b'),t=f(v,k[4]);
    if(b.textContent!==t){b.textContent=t;el.classList.remove('fl');void el.offsetWidth;el.classList.add('fl')}
    let sub='';const st=s.st[k[0]];
    if(k[5]){const a=liveH[k[5]];if(v!=null&&a.length>12){const d=v-a[a.length-13];sub='\u0394 1m '+(d>0?'+':'')+d.toFixed(k[4])}if(st)sub+=' \u00b7 '+f(st[0],k[4])+'\u2013'+f(st[1],k[4])}
@@ -409,11 +478,13 @@ function render(){
  if(page=='nw')renderNet();
  if(s.evSeq!==evSeen&&page!='ev'){evSeen=s.evSeq}
 }
-function renderBat(){const s=S,F=s.f||{},p=s.batPct,col=F.bl||p<25?'--er':p<50?'--wn':'--ok';
- $('batv').style.setProperty('--bc',css(col));$('batv').classList.toggle('pulsing',!!F.ut);
+function renderBat(){const s=S,F=s.f||{},p=batteryPct(s),activity=batteryState(s),trend=activity.trend,col=F.bl?'--er':p==null?'--mu':p<25?'--er':p<50?'--wn':'--ok';
+ $('batv').style.setProperty('--bc',css(col));$('batv').classList.toggle('charging',activity.charging);$('batv').classList.toggle('discharging',activity.discharging);
  $('bFill').style.transform='scaleY('+((p||0)/100)+')';$('bPct').textContent=p==null?'--':Math.round(p)+'%';
- const a=liveH.bat,d=a.length>12?s.bat-a[a.length-13]:null,state=!s.had?'No data':F.bl?'Critical':p<50?'Warning':'Healthy';
- $('bInfo').innerHTML=[['Voltage (measured)',f(s.bat,2)+' V'],['Charge (estimated)',p==null?'\u2014':'~'+Math.round(p)+' %'],['State',state],['Trend (1 min)',d==null?'\u2014':(d>0?'+':'')+d.toFixed(2)+' V'],['Power path',!s.had?'\u2014':F.ut?'Discharging (on battery)':'Mains present'],['Charge status','not reported by UPS'],['Runtime','not measured'],['Low flag (b6)',F.bl?'ACTIVE':'clear']].map(x=>'<dt>'+x[0]+'</dt><dd>'+x[1]+'</dd>').join('')}
+ const trendText=trend?(trend.voltsPerHour/60>=0?'+':'')+(trend.voltsPerHour/60).toFixed(3)+' V/min':'learning';
+ const speedText=trend?Math.abs(trend.percentPerHour).toFixed(1)+'%/h est.':'learning';
+ const health=!s.had?'No data':F.bl?'Critical':p==null?'Unknown':p<50?'Low':'Voltage estimate';
+ $('bInfo').innerHTML=[['Voltage (measured)',f(s.bat,2)+' V'],['Charge (smoothed est.)',p==null?'\u2014':'~'+Math.round(p)+' %'],['State',health],['Charging / discharge',activity.status],['Estimated speed',speedText],['Voltage trend',trendText],['Power path',!s.had?'\u2014':F.ut?'On battery':'Mains present'],['Low flag (b6)',F.bl?'ACTIVE':'clear']].map(x=>'<dt>'+x[0]+'</dt><dd>'+x[1]+'</dd>').join('')}
 const hex=t=>t?[...t].map(c=>c.charCodeAt(0).toString(16).padStart(2,'0').toUpperCase()).join(' ')+' 0D':'--';
 function renderDiag(){const s=S,b=s.bits||'--------',SV={e:'critical',w:'warning',i:'info'};
  $('bitsRaw').textContent='bits: '+(b||'--------');
@@ -439,7 +510,7 @@ document.querySelectorAll('#evf button').forEach(b=>b.onclick=()=>{evF=b.dataset
 async function loadLog(){try{const j=await(await fetch('/api/log',{cache:'no-store'})).json();const t=$('term');t.textContent=j.length?j.join('\n'):'(no commands sent yet)';t.scrollTop=t.scrollHeight}catch(e){}}
 
 async function tickStatus(){const t0=performance.now();
- try{const r=await fetch('/api/status',{cache:'no-store'});if(!r.ok)throw 0;S=await r.json();lat=Math.round(performance.now()-t0);lastOk=Date.now();document.body.classList.remove('sk');$('bn1').hidden=true;render()}
+ try{const r=await fetch('/api/status',{cache:'no-store'});if(!r.ok)throw 0;S=await r.json();trackBatterySample(S);lat=Math.round(performance.now()-t0);lastOk=Date.now();document.body.classList.remove('sk');$('bn1').hidden=true;render()}
  catch(e){$('bn1').hidden=false;$('bn1').lastChild.textContent='Dashboard cannot reach the ESP32 \u2014 retrying...';$('ld').className='dot lost';$('lt').textContent='ESP32 OFFLINE'}}
 async function tickHist(){try{const j=await(await fetch('/api/history?since='+hseq,{cache:'no-store'})).json();
  if(j.seq<hseq||(hseq>0&&j.from>hseq))for(const k in liveH)liveH[k]=[];

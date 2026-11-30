@@ -74,7 +74,7 @@ bP6MvPJwNQzcmRk13NfIRmPVNnGuV/u3gm3c
 -----END CERTIFICATE-----
 )PEM";
 
-// Battery % is only an ESTIMATE from voltage (12V lead-acid)
+// Resting-voltage estimate for a 12 V lead-acid battery; charging/load voltage is less accurate.
 const float BAT_EMPTY_V = 10.5;
 const float BAT_FULL_V  = 12.7;
 const float BAT_LOW_V   = 11.0;         // serial warning threshold
@@ -253,8 +253,22 @@ bool parseF(const String& resp, Rated& r) {
 }
 
 float batPercent() {
-  float p = (ups.bat - BAT_EMPTY_V) / (BAT_FULL_V - BAT_EMPTY_V) * 100.0f;
-  return constrain(p, 0.0f, 100.0f);
+  static const float curve[][2] = {
+    {10.50f, 0.0f}, {11.31f, 10.0f}, {11.58f, 20.0f}, {11.75f, 30.0f},
+    {11.90f, 40.0f}, {12.06f, 50.0f}, {12.20f, 60.0f}, {12.32f, 70.0f},
+    {12.42f, 80.0f}, {12.50f, 90.0f}, {12.70f, 100.0f}
+  };
+  if (!isfinite(ups.bat)) return NAN;
+  if (ups.bat <= BAT_EMPTY_V) return 0.0f;
+  if (ups.bat >= BAT_FULL_V) return 100.0f;
+
+  for (size_t i = 1; i < sizeof(curve) / sizeof(curve[0]); i++) {
+    if (ups.bat <= curve[i][0]) {
+      float fraction = (ups.bat - curve[i - 1][0]) / (curve[i][0] - curve[i - 1][0]);
+      return curve[i - 1][1] + fraction * (curve[i][1] - curve[i - 1][1]);
+    }
+  }
+  return 100.0f;
 }
 
 const char* statusText() {
@@ -512,7 +526,8 @@ void handleStatus() {
   if (hasData) {
     s += ",\"inV\":" + jf(ups.inV, 1) + ",\"fltV\":" + jf(ups.fltV, 1) + ",\"outV\":" + jf(ups.outV, 1);
     s += ",\"load\":" + String(ups.load) + ",\"freq\":" + jf(ups.freq, 1) + ",\"bat\":" + jf(ups.bat, 2);
-    s += ",\"batPct\":" + String(batPercent(), 0) + ",\"temp\":" + jf(ups.temp, 1);
+    float batteryPct = batPercent();
+    s += ",\"batPct\":" + (isfinite(batteryPct) ? String(batteryPct, 1) : String("null")) + ",\"temp\":" + jf(ups.temp, 1);
     s += ",\"bits\":\""; s += ups.bits; s += "\"";
     s += ",\"f\":{\"ut\":"; s += ups.utilityFail ? 1 : 0;
     s += ",\"bl\":"; s += ups.batteryLow ? 1 : 0;
