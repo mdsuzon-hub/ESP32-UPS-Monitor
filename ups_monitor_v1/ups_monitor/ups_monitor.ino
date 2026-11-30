@@ -18,6 +18,8 @@
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include <Preferences.h>
+#include <esp_attr.h>
+#include <esp_sleep.h>
 #include <time.h>
 #include "index_html.h"
 
@@ -663,8 +665,10 @@ void onWiFiUp() {
 }
 
 // ---------------------------------------------------------- setup / loop
-void setup() {
-  Serial.begin(115200);
+RTC_DATA_ATTR uint32_t startupSleepMarker = 0;
+static const uint32_t STARTUP_SLEEP_MARKER = 0x55505331;
+
+void systemInit() {
   upsPreferencesReady = upsPreferences.begin("upsMonitor", false);
   if (upsPreferencesReady) {
     uint8_t savedMode = upsPreferences.getUChar("beepMode", BEEPER_MOMENTARY);
@@ -681,10 +685,7 @@ void setup() {
   delay(500);
   while (upsSerial.available()) upsSerial.read();
 
-  Serial.println("\n==========================================");
-  Serial.println("  ESP32 UPS Monitor + Web Dashboard");
-  Serial.println("  Serial cmds: on/off (fixed), toggle (momentary), test");
-  Serial.println("==========================================");
+  Serial.println("  Starting WiFi, UPS serial, and web server...");
 
   connectWiFi(true);
   if (WiFi.status() == WL_CONNECTED) onWiFiUp();
@@ -698,6 +699,52 @@ void setup() {
   server.on("/api/cmd", handleCmd);
   server.onNotFound([]() { server.send(404, "text/plain", "Not found"); });
   server.begin();
+
+  Serial.println("  System fully initialized.");
+}
+
+void waitWithMillis(uint32_t durationMs) {
+  uint32_t start = millis();
+  while (millis() - start < durationMs) delay(1);
+}
+
+void setup() {
+  const bool resumedFromStartupSleep =
+      esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER &&
+      startupSleepMarker == STARTUP_SLEEP_MARKER;
+  esp_err_t sleepResult = ESP_OK;
+
+  if (resumedFromStartupSleep) {
+    startupSleepMarker = 0;
+  } else {
+    startupSleepMarker = STARTUP_SLEEP_MARKER;
+    sleepResult = esp_sleep_enable_timer_wakeup(5000000ULL);
+    if (sleepResult == ESP_OK) esp_deep_sleep_start();
+    startupSleepMarker = 0;
+  }
+
+  const uint32_t originalCpuFrequencyMhz = getCpuFrequencyMhz();
+  const bool cpuFrequencyReduced = setCpuFrequencyMhz(80);
+  const bool wifiOff = WiFi.mode(WIFI_OFF);
+  if (!resumedFromStartupSleep) waitWithMillis(5000);
+  waitWithMillis(2000);
+
+  const bool cpuFrequencyRestored =
+      originalCpuFrequencyMhz != 0 && setCpuFrequencyMhz(originalCpuFrequencyMhz);
+  waitWithMillis(3000);
+
+  Serial.begin(115200);
+  Serial.println("\n==========================================");
+  Serial.println("  ESP32 UPS Monitor + Web Dashboard");
+  Serial.println("  Startup power sequence complete (10 seconds).");
+  Serial.println("  Serial cmds: on/off (fixed), toggle (momentary), test");
+  Serial.println("==========================================");
+  if (sleepResult != ESP_OK)
+    Serial.printf("Deep sleep timer setup failed (%d); used awake fallback.\n", (int)sleepResult);
+  if (!cpuFrequencyReduced) Serial.println("Could not reduce CPU frequency to 80 MHz.");
+  if (!cpuFrequencyRestored) Serial.println("Could not restore the original CPU frequency.");
+  if (!wifiOff) Serial.println("Could not set Wi-Fi to WIFI_OFF.");
+  systemInit();
 }
 
 void loop() {
