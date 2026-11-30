@@ -18,6 +18,7 @@
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include <Preferences.h>
+#include <stddef.h>
 #include <esp_attr.h>
 #include <esp_sleep.h>
 #include <time.h>
@@ -78,6 +79,8 @@ bP6MvPJwNQzcmRk13NfIRmPVNnGuV/u3gm3c
 const float BAT_EMPTY_V = 10.5;
 const float BAT_FULL_V  = 12.7;
 const float BAT_LOW_V   = 11.0;         // serial warning threshold
+static const uint32_t BATTERY_MODEL_MAGIC = 0x42544D31;
+static const uint16_t BATTERY_MODEL_VERSION = 1;
 
 const uint32_t POLL_INTERVAL_MS = 2000;
 const uint32_t HIST_STEP_S      = 5;    // history sample every 5 s
@@ -111,6 +114,30 @@ struct MM { float mn = 1e9, mx = -1e9; };
 struct Stats { MM in, out, load, freq, bat; } stats;
 
 struct Event { uint32_t up; uint32_t epoch; uint8_t lvl; char msg[56]; };
+
+struct BatteryModelRecord {
+  uint32_t magic;
+  uint16_t version;
+  uint16_t reserved;
+  float socPct;
+  float variance;
+  float noiseVariance;
+  uint32_t samples;
+  uint32_t checksum;
+};
+
+struct BatteryEstimator {
+  float socPct = 0;
+  float variance = 64;
+  float noiseVariance = 25;
+  float lastSavedSocPct = 0;
+  uint32_t samples = 0;
+  uint32_t lastUpdateMs = 0;
+  uint32_t lastPersistMs = 0;
+  bool initialized = false;
+  bool persisted = false;
+  bool saveFailed = false;
+} batteryEstimator;
 
 UPSData ups = {};
 Rated   rated = {0, 0, 0, 0, false};
@@ -252,23 +279,153 @@ bool parseF(const String& resp, Rated& r) {
   return true;
 }
 
-float batPercent() {
+float batteryPercentFromVoltage(float voltage) {
   static const float curve[][2] = {
     {10.50f, 0.0f}, {11.31f, 10.0f}, {11.58f, 20.0f}, {11.75f, 30.0f},
     {11.90f, 40.0f}, {12.06f, 50.0f}, {12.20f, 60.0f}, {12.32f, 70.0f},
     {12.42f, 80.0f}, {12.50f, 90.0f}, {12.70f, 100.0f}
   };
-  if (!isfinite(ups.bat)) return NAN;
-  if (ups.bat <= BAT_EMPTY_V) return 0.0f;
-  if (ups.bat >= BAT_FULL_V) return 100.0f;
+  if (!isfinite(voltage)) return NAN;
+  if (voltage <= BAT_EMPTY_V) return 0.0f;
+  if (voltage >= BAT_FULL_V) return 100.0f;
 
   for (size_t i = 1; i < sizeof(curve) / sizeof(curve[0]); i++) {
-    if (ups.bat <= curve[i][0]) {
-      float fraction = (ups.bat - curve[i - 1][0]) / (curve[i][0] - curve[i - 1][0]);
+    if (voltage <= curve[i][0]) {
+      float fraction = (voltage - curve[i - 1][0]) / (curve[i][0] - curve[i - 1][0]);
       return curve[i - 1][1] + fraction * (curve[i][1] - curve[i - 1][1]);
     }
   }
   return 100.0f;
+}
+
+uint32_t batteryModelChecksum(const BatteryModelRecord& record) {
+  const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&record);
+  uint32_t crc = 0xFFFFFFFFUL;
+  for (size_t i = 0; i < offsetof(BatteryModelRecord, checksum); i++) {
+    crc ^= bytes[i];
+    for (uint8_t bit = 0; bit < 8; bit++)
+      crc = (crc >> 1) ^ (0xEDB88320UL & (0UL - (crc & 1UL)));
+  }
+  return ~crc;
+}
+
+void loadBatteryEstimator() {
+  if (!upsPreferencesReady) return;
+  size_t storedSize = upsPreferences.getBytesLength("batteryModel");
+  if (storedSize == 0) {
+    Serial.println("No saved battery model; learning from voltage readings.");
+    return;
+  }
+  if (storedSize != sizeof(BatteryModelRecord)) {
+    Serial.println("Saved battery model has an unsupported size; starting fresh.");
+    return;
+  }
+
+  BatteryModelRecord record = {};
+  if (upsPreferences.getBytes("batteryModel", &record, sizeof(record)) != sizeof(record) ||
+      record.magic != BATTERY_MODEL_MAGIC ||
+      record.version != BATTERY_MODEL_VERSION ||
+      record.checksum != batteryModelChecksum(record) ||
+      !isfinite(record.socPct) || record.socPct < 0 || record.socPct > 100 ||
+      !isfinite(record.variance) || record.variance < 1 || record.variance > 2500 ||
+      !isfinite(record.noiseVariance) || record.noiseVariance < 4 || record.noiseVariance > 225) {
+    Serial.println("Saved battery model failed validation; starting fresh.");
+    return;
+  }
+
+  batteryEstimator.socPct = record.socPct;
+  batteryEstimator.variance = record.variance;
+  batteryEstimator.noiseVariance = record.noiseVariance;
+  batteryEstimator.samples = record.samples;
+  batteryEstimator.lastSavedSocPct = record.socPct;
+  batteryEstimator.lastUpdateMs = millis();
+  batteryEstimator.lastPersistMs = batteryEstimator.lastUpdateMs;
+  batteryEstimator.initialized = true;
+  batteryEstimator.persisted = true;
+  Serial.printf("Restored battery model (%lu readings, %.1f%% estimate).\n",
+                (unsigned long)batteryEstimator.samples, batteryEstimator.socPct);
+}
+
+bool saveBatteryEstimator() {
+  if (!upsPreferencesReady || !batteryEstimator.initialized) return false;
+  BatteryModelRecord record = {};
+  record.magic = BATTERY_MODEL_MAGIC;
+  record.version = BATTERY_MODEL_VERSION;
+  record.socPct = batteryEstimator.socPct;
+  record.variance = batteryEstimator.variance;
+  record.noiseVariance = batteryEstimator.noiseVariance;
+  record.samples = batteryEstimator.samples;
+  record.checksum = batteryModelChecksum(record);
+
+  if (upsPreferences.putBytes("batteryModel", &record, sizeof(record)) != sizeof(record)) {
+    Serial.println("Could not save battery model to NVS.");
+    batteryEstimator.saveFailed = true;
+    return false;
+  }
+  batteryEstimator.lastSavedSocPct = batteryEstimator.socPct;
+  batteryEstimator.lastPersistMs = millis();
+  batteryEstimator.persisted = true;
+  batteryEstimator.saveFailed = false;
+  return true;
+}
+
+void maybeSaveBatteryEstimator() {
+  if (!upsPreferencesReady || !batteryEstimator.initialized) return;
+  uint32_t now = millis();
+  uint32_t sinceSave = now - batteryEstimator.lastPersistMs;
+  bool due = !batteryEstimator.persisted
+      ? batteryEstimator.lastPersistMs == 0 || sinceSave >= 300000UL
+      : sinceSave >= 300000UL ||
+        (sinceSave >= 60000UL && fabsf(batteryEstimator.socPct - batteryEstimator.lastSavedSocPct) >= 2.0f);
+  if (!due) return;
+  batteryEstimator.lastPersistMs = now;
+  saveBatteryEstimator();
+}
+
+void updateBatteryEstimator(const UPSData& sample) {
+  float measurement = batteryPercentFromVoltage(sample.bat);
+  if (!isfinite(measurement) || sample.bat < 8.0f || sample.bat > 16.0f) return;
+
+  uint32_t now = millis();
+  if (!batteryEstimator.initialized) {
+    batteryEstimator.socPct = measurement;
+    batteryEstimator.variance = 64.0f;
+    batteryEstimator.noiseVariance = 25.0f;
+    batteryEstimator.samples = 0;
+    batteryEstimator.initialized = true;
+  } else {
+    uint32_t elapsedMs = now - batteryEstimator.lastUpdateMs;
+    float elapsedSteps = elapsedMs == 0 ? 1.0f : constrain(elapsedMs / 2000.0f, 1.0f, 15.0f);
+    float processNoise = (sample.utilityFail ? 0.65f : 0.18f) * elapsedSteps;
+    batteryEstimator.variance += processNoise;
+
+    float residual = measurement - batteryEstimator.socPct;
+    float residualSquared = fminf(residual * residual, 400.0f);
+    batteryEstimator.noiseVariance = constrain(
+        batteryEstimator.noiseVariance * 0.97f + residualSquared * 0.03f, 4.0f, 225.0f);
+    float measurementVariance = (sample.utilityFail ? 48.0f : 12.0f) +
+                               fminf(batteryEstimator.noiseVariance, 100.0f);
+    if (sample.test) measurementVariance *= 1.5f;
+
+    float innovationLimit = fmaxf(8.0f, 3.0f * sqrtf(batteryEstimator.variance + measurementVariance));
+    float innovation = constrain(residual, -innovationLimit, innovationLimit);
+    float gain = batteryEstimator.variance / (batteryEstimator.variance + measurementVariance);
+    batteryEstimator.socPct = constrain(batteryEstimator.socPct + gain * innovation, 0.0f, 100.0f);
+    batteryEstimator.variance = constrain(
+        (1.0f - gain) * batteryEstimator.variance + processNoise * 0.1f, 1.0f, 2500.0f);
+  }
+
+  if (sample.utilityFail && sample.batteryLow) {
+    batteryEstimator.socPct = fminf(batteryEstimator.socPct, 10.0f);
+    batteryEstimator.variance = fminf(batteryEstimator.variance, 25.0f);
+  }
+  batteryEstimator.lastUpdateMs = now;
+  if (batteryEstimator.samples < UINT32_MAX) batteryEstimator.samples++;
+  maybeSaveBatteryEstimator();
+}
+
+float batPercent() {
+  return batteryEstimator.initialized ? batteryEstimator.socPct : batteryPercentFromVoltage(ups.bat);
 }
 
 const char* statusText() {
@@ -357,6 +514,7 @@ bool readUPSState(UPSData& data) {
 void acceptUPSState(const UPSData& data) {
   detectEvents(data);
   ups = data;
+  updateBatteryEstimator(data);
   lastOkMs = millis();
   consecFail = 0;
   online = true;
@@ -393,14 +551,11 @@ void pollUPS() {
   bool ok = got && parseQS(r, tmp);
 
   if (ok) {
-    detectEvents(tmp);
-    ups = tmp;
-    lastOkMs = millis();
+    bool wasOnline = online;
+    bool hadData = hasData;
+    acceptUPSState(tmp);
     okCount++;
-    consecFail = 0;
-    if (!online) addEvent(0, hasData ? "UPS communication restored" : "Connected to UPS");
-    online = true;
-    hasData = true;
+    if (!wasOnline) addEvent(0, hadData ? "UPS communication restored" : "Connected to UPS");
     enforceBeeperMode();
 
     mmUpd(stats.in, ups.inV);  mmUpd(stats.out, ups.outV);
@@ -523,6 +678,10 @@ void handleStatus() {
   s += ",\"status\":\""; s += statusText(); s += "\"";
   s += ",\"lvl\":" + String(statusLevel());
   s += ",\"beeperMode\":\""; s += beeperModeName(); s += "\"";
+  s += ",\"batModelSamples\":" + String(batteryEstimator.samples);
+  s += ",\"batModelStored\":"; s += batteryEstimator.persisted ? "true" : "false";
+  s += ",\"batModelStorageAvailable\":"; s += upsPreferencesReady ? "true" : "false";
+  s += ",\"batModelSaveFailed\":"; s += batteryEstimator.saveFailed ? "true" : "false";
   if (hasData) {
     s += ",\"inV\":" + jf(ups.inV, 1) + ",\"fltV\":" + jf(ups.fltV, 1) + ",\"outV\":" + jf(ups.outV, 1);
     s += ",\"load\":" + String(ups.load) + ",\"freq\":" + jf(ups.freq, 1) + ",\"bat\":" + jf(ups.bat, 2);
@@ -696,6 +855,7 @@ void systemInit() {
   } else {
     Serial.println("Could not open beeper settings; fixed modes unavailable");
   }
+  loadBatteryEstimator();
   upsSerial.begin(UPS_BAUD, SERIAL_8N1, UPS_RX_PIN, UPS_TX_PIN);
   delay(500);
   while (upsSerial.available()) upsSerial.read();

@@ -203,7 +203,7 @@ input[type=text]{flex:1;min-width:120px;background:var(--pn2);border:1px solid v
     <text id="bPct" x="100" y="162" text-anchor="middle" font-size="40" font-weight="700" font-family="ui-monospace,Consolas,monospace" fill="var(--tx)">--</text></svg></div>
    <div style="flex:1;min-width:200px"><dl id="bInfo"></dl></div></div></div>
   <div class="card"><div class="lbl"><svg class="ic"><use href="#i-info"/></svg>How to read this</div>
-   <p class="mu">The percentage is an <b style="color:var(--wn)">estimate</b> from a typical 12 V lead-acid resting-voltage curve, smoothed using recent readings. Load, temperature, battery age, and charging voltage affect accuracy; it is not a direct capacity measurement.</p>
+   <p class="mu">The percentage is an <b style="color:var(--wn)">estimate</b> from a typical 12 V lead-acid resting-voltage curve and an adaptive Kalman filter. It learns voltage noise over time and saves the estimate and filter state in ESP32 NVS. Load, temperature, battery age, and charging voltage still affect accuracy; this is not a direct capacity measurement.</p>
    <p class="mu">Charging direction and speed are estimated from recent voltage changes. The UPS reports no battery current, so charging speed is shown as an approximate percentage-point trend per hour, not a measured current or charge time.</p>
    <dl><dt>Curve range</dt><dd>10.5–12.7 V</dd><dt>Low warning</dt><dd>11.0 V</dd><dt>Trend window</dt><dd>up to 60 seconds</dd></dl></div>
  </div>
@@ -484,7 +484,8 @@ function renderBat(){const s=S,F=s.f||{},p=batteryPct(s),activity=batteryState(s
  const trendText=trend?(trend.voltsPerHour/60>=0?'+':'')+(trend.voltsPerHour/60).toFixed(3)+' V/min':'learning';
  const speedText=trend?Math.abs(trend.percentPerHour).toFixed(1)+'%/h est.':'learning';
  const health=!s.had?'No data':F.bl?'Critical':p==null?'Unknown':p<50?'Low':'Voltage estimate';
- $('bInfo').innerHTML=[['Voltage (measured)',f(s.bat,2)+' V'],['Charge (smoothed est.)',p==null?'\u2014':'~'+Math.round(p)+' %'],['State',health],['Charging / discharge',activity.status],['Estimated speed',speedText],['Voltage trend',trendText],['Power path',!s.had?'\u2014':F.ut?'On battery':'Mains present'],['Low flag (b6)',F.bl?'ACTIVE':'clear']].map(x=>'<dt>'+x[0]+'</dt><dd>'+x[1]+'</dd>').join('')}
+ const storage=s.batModelSaveFailed?'Save failed':s.batModelStored?'Saved in ESP32 NVS':s.batModelStorageAvailable?'Waiting for first save':'NVS unavailable';
+ $('bInfo').innerHTML=[['Voltage (measured)',f(s.bat,2)+' V'],['Charge (filtered est.)',p==null?'\u2014':'~'+Math.round(p)+' %'],['State',health],['Charging / discharge',activity.status],['Estimated speed',speedText],['Voltage trend',trendText],['Adaptive readings',Number(s.batModelSamples||0).toLocaleString()],['Learned state',storage],['Power path',!s.had?'\u2014':F.ut?'On battery':'Mains present'],['Low flag (b6)',F.bl?'ACTIVE':'clear']].map(x=>'<dt>'+x[0]+'</dt><dd>'+x[1]+'</dd>').join('')}
 const hex=t=>t?[...t].map(c=>c.charCodeAt(0).toString(16).padStart(2,'0').toUpperCase()).join(' ')+' 0D':'--';
 function renderDiag(){const s=S,b=s.bits||'--------',SV={e:'critical',w:'warning',i:'info'};
  $('bitsRaw').textContent='bits: '+(b||'--------');
