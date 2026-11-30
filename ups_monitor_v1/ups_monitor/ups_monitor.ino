@@ -1,10 +1,12 @@
 /*
-  ESP32 UPS Monitor + Web Dashboard (Command Center UI)
+  ESP32 UPS Monitor + Web Dashboard (Command Center UI)  -  v2
   ---------------------------------
   - Reads UPS over UART2 (Q1/QS/F protocol, 2400 baud)
   - Serves a responsive dashboard (no external UI libraries)
   - Live KPIs, Firebase monthly history, event log, raw frames, CSV export
   - Persistent beeper ON/OFF, momentary Q toggle, self-test (T / CT), raw console
+  - NEW: on-device charge/discharge trend, learned discharge rate (saved in NVS),
+         runtime / time-to-full forecast, outage statistics
 
   Libraries: ESP32 Arduino core (WiFi, WebServer, ESPmDNS, HTTPClient).
   UI lives in index_html.h (same folder).
@@ -82,6 +84,11 @@ const float BAT_LOW_V   = 11.0;         // serial warning threshold
 static const uint32_t BATTERY_MODEL_MAGIC = 0x42544D31;
 static const uint16_t BATTERY_MODEL_VERSION = 1;
 
+// Forecast model
+const float DRAIN_DEFAULT_K   = 6.0f;   // % of battery per hour, per 1% UPS load (learned later)
+const float CHARGE_DEFAULT_PH = 6.0f;   // % per hour assumed right after an outage if no trend yet
+const float RUNTIME_CUTOFF    = 10.0f;  // runtime is predicted down to this % (UPS low-battery point)
+
 const uint32_t POLL_INTERVAL_MS = 2000;
 const uint32_t HIST_STEP_S      = 5;    // history sample every 5 s
 // =============================================================
@@ -89,6 +96,7 @@ const uint32_t HIST_STEP_S      = 5;    // history sample every 5 s
 #define HIST_N 720     // 720 x 5 s = 1 hour
 #define EV_N   40
 #define LOG_N  30
+#define TREND_N 48     // 48 x 15 s = 12 minute trend window
 
 HardwareSerial upsSerial(2);
 WebServer server(80);
@@ -138,6 +146,19 @@ struct BatteryEstimator {
   bool persisted = false;
   bool saveFailed = false;
 } batteryEstimator;
+
+// ---- trend / forecast / outage state
+struct TrendSample { uint32_t ms; float soc; float v; };
+TrendSample tr[TREND_N];
+uint8_t  trHead = 0, trN = 0;
+uint32_t lastTrendMs = 0, lastLearnMs = 0;
+float    drainK = DRAIN_DEFAULT_K;
+uint32_t drainN = 0;
+
+uint32_t outageCount = 0, outageStartMs = 0, lastOutS = 0, longOutS = 0, onBatTotS = 0, lastOutageEndMs = 0;
+bool     outageActive = false, haveOutageEnd = false;
+
+struct Forecast { uint8_t mode; float rate; float etaS; const char* src; };
 
 UPSData ups = {};
 Rated   rated = {0, 0, 0, 0, false};
@@ -428,6 +449,93 @@ float batPercent() {
   return batteryEstimator.initialized ? batteryEstimator.socPct : batteryPercentFromVoltage(ups.bat);
 }
 
+// ---------------------------------------------------------- trend + forecast
+void pushTrend() {
+  float soc = batPercent();
+  if (!isfinite(soc) || !isfinite(ups.bat)) return;
+  tr[trHead] = { millis(), soc, ups.bat };
+  trHead = (trHead + 1) % TREND_N;
+  if (trN < TREND_N) trN++;
+}
+
+// Linear regression of filtered SoC (%/h) and battery voltage (V/h) over the trend window.
+bool trendSlope(float& vph, float& pph) {
+  if (trN < 8) return false;
+  uint8_t first = (trHead + TREND_N - trN) % TREND_N;
+  uint8_t last  = (trHead + TREND_N - 1) % TREND_N;
+  double spanS = (double)(tr[last].ms - tr[first].ms) / 1000.0;
+  if (spanS < 105.0) return false;
+
+  double mt = 0, mv = 0, mp = 0;
+  for (uint8_t i = 0; i < trN; i++) {
+    const TrendSample& s = tr[(first + i) % TREND_N];
+    mt += (double)(s.ms - tr[first].ms) / 3600000.0; mv += s.v; mp += s.soc;
+  }
+  mt /= trN; mv /= trN; mp /= trN;
+  double var = 0, cv = 0, cp = 0;
+  for (uint8_t i = 0; i < trN; i++) {
+    const TrendSample& s = tr[(first + i) % TREND_N];
+    double dt = (double)(s.ms - tr[first].ms) / 3600000.0 - mt;
+    var += dt * dt; cv += dt * (s.v - mv); cp += dt * (s.soc - mp);
+  }
+  if (var <= 0) return false;
+  vph = (float)(cv / var);
+  pph = (float)(cp / var);
+  return true;
+}
+
+Forecast computeForecast() {
+  Forecast f = {0, 0, -1, "none"};
+  if (!online || !hasData || !batteryEstimator.initialized) return f;
+  float soc = batteryEstimator.socPct, vph = 0, pph = 0;
+  bool tv = trendSlope(vph, pph);
+
+  if (ups.utilityFail) {
+    f.mode = 2;
+    float model = drainK * fmaxf((float)ups.load, 3.0f);
+    if (tv && pph < -0.5f) { f.rate = 0.6f * (-pph) + 0.4f * model; f.src = "measured + learned"; }
+    else { f.rate = model; f.src = drainN ? "learned" : "default"; }
+    f.etaS = fmaxf(0.0f, soc - RUNTIME_CUTOFF) / f.rate * 3600.0f;
+  } else if (tv && pph > 1.0f && vph > 0.05f) {
+    f.mode = 1; f.rate = pph; f.src = "measured";
+    f.etaS = fminf((100.0f - soc) / pph * 3600.0f, 72.0f * 3600.0f);
+  } else if (haveOutageEnd && millis() - lastOutageEndMs < 12UL * 3600UL * 1000UL && soc < 95.0f && !(tv && pph < 0.3f)) {
+    f.mode = 1; f.rate = CHARGE_DEFAULT_PH; f.src = "assumed";
+    f.etaS = (100.0f - soc) / CHARGE_DEFAULT_PH * 3600.0f;
+  }
+  return f;
+}
+
+void saveDrain() {
+  if (!upsPreferencesReady) return;
+  upsPreferences.putFloat("drainK", drainK);
+  upsPreferences.putUInt("drainN", drainN);
+}
+
+// Learn how fast THIS battery drains per 1% of load, from real outages.
+void learnDrain() {
+  if (!ups.utilityFail || ups.load < 5 || millis() - lastLearnMs < 30000UL) return;
+  float vph, pph;
+  if (!trendSlope(vph, pph) || pph > -2.0f) return;
+  lastLearnMs = millis();
+  float k = constrain(-pph / (float)ups.load, 0.05f, 50.0f);
+  drainK = drainN == 0 ? k : constrain(drainK * 0.85f + k * 0.15f, 0.05f, 50.0f);
+  drainN++;
+  if (drainN == 1 || drainN % 4 == 0) saveDrain();
+}
+
+void trackOutage(const UPSData& d) {
+  if (d.utilityFail && !outageActive) {
+    outageActive = true; outageStartMs = millis(); outageCount++; trN = 0;
+  } else if (!d.utilityFail && outageActive) {
+    outageActive = false;
+    uint32_t dur = (millis() - outageStartMs) / 1000;
+    lastOutS = dur; if (dur > longOutS) longOutS = dur;
+    onBatTotS += dur; lastOutageEndMs = millis(); haveOutageEnd = true; trN = 0;
+    saveDrain();
+  }
+}
+
 const char* statusText() {
   if (!online) return "OFFLINE";
   if (ups.upsFailed) return "FAULT";
@@ -513,6 +621,7 @@ bool readUPSState(UPSData& data) {
 
 void acceptUPSState(const UPSData& data) {
   detectEvents(data);
+  trackOutage(data);
   ups = data;
   updateBatteryEstimator(data);
   lastOkMs = millis();
@@ -561,6 +670,9 @@ void pollUPS() {
     mmUpd(stats.in, ups.inV);  mmUpd(stats.out, ups.outV);
     mmUpd(stats.load, ups.load); mmUpd(stats.freq, ups.freq); mmUpd(stats.bat, ups.bat);
 
+    if (millis() - lastTrendMs >= 15000UL || trN == 0) { lastTrendMs = millis(); pushTrend(); }
+    learnDrain();
+
     if (millis() - lastHistMs >= HIST_STEP_S * 1000UL || histTotal == 0) {
       lastHistMs = millis();
       pushHist();
@@ -586,8 +698,8 @@ void pollUPS() {
     String fr;
     if (upsQuery("F", fr, 700, false)) {
       lastF = fr;
-      Rated tr = rated;
-      if (parseF(fr, tr)) rated = tr;
+      Rated tr2 = rated;
+      if (parseF(fr, tr2)) rated = tr2;
     }
   }
 }
@@ -667,7 +779,7 @@ void handleRoot() {
 void handleStatus() {
   if (!authed()) return;
   String s;
-  s.reserve(1400);
+  s.reserve(2200);
   s += "{\"online\":"; s += online ? "true" : "false";
   s += ",\"had\":"; s += hasData ? "true" : "false";
   s += ",\"up\":" + String(millis() / 1000);
@@ -705,6 +817,19 @@ void handleStatus() {
     s += ",\"rated\":{\"v\":" + String(rated.volt, 1) + ",\"a\":" + String(rated.curr) + ",\"b\":" + String(rated.bat, 2) + ",\"f\":" + String(rated.freq, 1) + "}";
   else
     s += ",\"rated\":null";
+
+  // forecast + learning
+  Forecast fc = computeForecast();
+  float tvph = 0, tpph = 0;
+  bool tv = trendSlope(tvph, tpph);
+  s += ",\"fc\":{\"m\":" + String(fc.mode) + ",\"rate\":" + jf(fc.rate, 1) + ",\"eta\":" + String(fc.etaS < 0 ? -1L : (long)fc.etaS);
+  s += ",\"src\":\""; s += fc.src; s += "\"";
+  s += ",\"k\":" + jf(drainK, 2) + ",\"kn\":" + String(drainN) + ",\"cut\":" + String((int)RUNTIME_CUTOFF);
+  s += ",\"tv\":" + (tv ? jf(tvph, 3) : String("null")) + ",\"tp\":" + (tv ? jf(tpph, 1) : String("null")) + ",\"n\":" + String(trN) + "}";
+  uint32_t curOut = outageActive ? (millis() - outageStartMs) / 1000 : 0;
+  s += ",\"out\":{\"n\":" + String(outageCount) + ",\"cur\":" + String(curOut) + ",\"last\":" + String(lastOutS) +
+       ",\"max\":" + String(longOutS > curOut ? longOutS : curOut) + ",\"tot\":" + String(onBatTotS + curOut) + "}";
+
   s += ",\"rawQS\":\"" + jsonEsc(lastQS) + "\",\"rawF\":\"" + jsonEsc(lastF) + "\"";
   s += ",\"ok\":" + String(okCount) + ",\"fail\":" + String(failCount) + ",\"evSeq\":" + String(evTotal);
   s += ",\"st\":{\"in\":" + mmJson(stats.in, 1) + ",\"out\":" + mmJson(stats.out, 1) + ",\"load\":" + mmJson(stats.load, 0) +
@@ -790,6 +915,7 @@ void handleCmd() {
   else if (c == "test")      { upsQuery("T", r, 400, true); reply(true, "Self-test command (T) sent"); }
   else if (c == "cancel_test") { upsQuery("CT", r, 400, true); reply(true, "Cancel-test command (CT) sent"); }
   else if (c == "reset_stats") { stats = Stats(); reply(true, "Min/max reset"); }
+  else if (c == "reset_learn") { drainK = DRAIN_DEFAULT_K; drainN = 0; trN = 0; saveDrain(); reply(true, "Learned runtime model reset"); }
   else if (c == "raw") {
     String q = server.arg("q");
     q.trim(); q.toUpperCase();
@@ -851,6 +977,12 @@ void systemInit() {
       Serial.println("Invalid saved beeper mode; using momentary mode");
       if (upsPreferences.putUChar("beepMode", BEEPER_MOMENTARY) == 0)
         Serial.println("Could not reset saved beeper mode");
+    }
+    float k = upsPreferences.getFloat("drainK", DRAIN_DEFAULT_K);
+    if (isfinite(k) && k >= 0.05f && k <= 50.0f) {
+      drainK = k;
+      drainN = upsPreferences.getUInt("drainN", 0);
+      if (drainN) Serial.printf("Restored learned drain rate: %.2f %%/h per 1%% load (%lu updates)\n", drainK, (unsigned long)drainN);
     }
   } else {
     Serial.println("Could not open beeper settings; fixed modes unavailable");
